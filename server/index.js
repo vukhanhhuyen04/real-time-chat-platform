@@ -3,6 +3,10 @@ import http from "http";
 import { Server } from "socket.io";
 import cors from "cors";
 import "dotenv/config";
+import mongoose from "mongoose";
+
+import authRoutes from "./src/routes/auth.routes.js";
+import usersRoutes from "./src/routes/users.routes.js";
 
 const app = express();
 app.use(cors());
@@ -27,6 +31,11 @@ io.on("connection", (socket) => {
     console.log("socket disconnected:", socket.id);
   });
 });
+
+await mongoose
+  .connect(process.env.MONGO_URI)
+  .then(() => console.log("MongoDB connected"))
+  .catch((err) => console.error("MongoDB error:", err));
 
 const PORT = process.env.PORT || 5001;
 server.listen(PORT, () => console.log(`🚀 Server listening on ${PORT}`));
