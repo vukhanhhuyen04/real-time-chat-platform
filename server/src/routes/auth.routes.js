@@ -1,9 +1,8 @@
-import express from "express";
-import { register, login } from "../controllers/auth.controller.js";
-
+const express = require("express");
 const router = express.Router();
+const authController = require("../controllers/auth.controller");
 
-router.post("/register", register);
-router.post("/login", login);
+router.post("/register", authController.register);
+router.post("/login", authController.login);
 
-export default router;
+module.exports = router;   // 👈 BẮT BUỘC PHẢI CÓ

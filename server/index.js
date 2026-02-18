@@ -1,41 +1,64 @@
-import express from "express";
-import http from "http";
-import { Server } from "socket.io";
-import cors from "cors";
-import "dotenv/config";
-import mongoose from "mongoose";
+const express = require('express');
+const http = require('http');
+const cors = require('cors');
+const mongoose = require('mongoose');
+require('dotenv').config();
 
-import authRoutes from "./src/routes/auth.routes.js";
-import usersRoutes from "./src/routes/users.routes.js";
+const setupSocket = require('./src/socket');
 
 const app = express();
-app.use(cors());
-app.use(express.json());
-
-app.get("/", (req, res) => res.json({ ok: true, msg: "Server is running" }));
-
 const server = http.createServer(app);
 
-const io = new Server(server, {
-  cors: { origin: "*" },
+// Setup Socket.IO
+const io = setupSocket(server);
+
+// Middleware
+app.use(cors({
+  origin: 'http://localhost:5173', // URL của client
+  credentials: true
+}));
+app.use(express.json());
+
+// Import routes
+const authRoutes = require('./src/routes/auth.routes');
+const messageRoutes = require('./src/routes/message.route');
+
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/messages', messageRoutes);
+
+// Health check
+app.get('/health', (req, res) => {
+  res.json({ status: 'OK', message: 'Server is running' });
 });
 
-io.on("connection", (socket) => {
-  console.log("socket connected:", socket.id);
+// Database connection
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/chat-app';
 
-  socket.on("ping", () => {
-    socket.emit("pong", { t: Date.now() });
+mongoose.connect(MONGODB_URI)
+  .then(() => {
+    console.log('✅ Connected to MongoDB');
+  })
+  .catch((err) => {
+    console.error('❌ MongoDB connection error:', err);
+    process.exit(1);
   });
 
-  socket.on("disconnect", () => {
-    console.log("socket disconnected:", socket.id);
+// Error handling middleware
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({
+    success: false,
+    message: 'Something went wrong!',
+    error: process.env.NODE_ENV === 'development' ? err.message : undefined
   });
 });
 
-await mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("MongoDB connected"))
-  .catch((err) => console.error("MongoDB error:", err));
+// Start server
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`📡 Socket.IO server ready`);
+});
 
-const PORT = process.env.PORT || 5001;
-server.listen(PORT, () => console.log(`🚀 Server listening on ${PORT}`));
+module.exports = { app, server, io };
