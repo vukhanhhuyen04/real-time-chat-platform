@@ -1,31 +1,32 @@
-const express = require('express');
-const http = require('http');
-const cors = require('cors');
-const mongoose = require('mongoose');
-require('dotenv').config();
+import express from 'express';
+import http from 'http';
+import cors from 'cors';
+import mongoose from 'mongoose';
+import dotenv from 'dotenv';
+import connectDB from "./src/config/db.js";
 
-const setupSocket = require('./src/socket');
+connectDB();
+dotenv.config();
 
 const app = express();
 const server = http.createServer(app);
 
-// Setup Socket.IO
-const io = setupSocket(server);
-
 // Middleware
 app.use(cors({
-  origin: 'http://localhost:5173', // URL của client
+  origin: 'http://localhost:5173',
   credentials: true
 }));
 app.use(express.json());
 
 // Import routes
-const authRoutes = require('./src/routes/auth.routes');
-const messageRoutes = require('./src/routes/message.route');
+import authRoutes from './src/routes/auth.routes.js';
+import messageRoutes from './src/routes/message.route.js';
+import userRoutes from './src/routes/users.routes.js'; // ← THÊM DÒNG NÀY
 
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/users', userRoutes); // ← THÊM DÒNG NÀY
 
 // Health check
 app.get('/health', (req, res) => {
@@ -44,21 +45,10 @@ mongoose.connect(MONGODB_URI)
     process.exit(1);
   });
 
-// Error handling middleware
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({
-    success: false,
-    message: 'Something went wrong!',
-    error: process.env.NODE_ENV === 'development' ? err.message : undefined
-  });
-});
-
 // Start server
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
-  console.log(`📡 Socket.IO server ready`);
 });
 
-module.exports = { app, server, io };
+export default app;

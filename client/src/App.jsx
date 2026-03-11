@@ -8,14 +8,18 @@ function App() {
   const [selectedUser, setSelectedUser] = useState(null);
 
   useEffect(() => {
-    // Lấy user từ localStorage (sau khi đăng nhập)
-    const token = localStorage.getItem('token');
-    const user = JSON.parse(localStorage.getItem('user') || 'null');
-    
-    if (token && user) {
-      setCurrentUser(user);
-      socketService.connect(token);
-    }
+  // TẠM THỜI FAKE USER ĐỂ TEST
+  const fakeUser = {
+    _id: '507f1f77bcf86cd799439011', // Fake ID
+    username: 'TestUser',
+    email: 'test@test.com'
+  };
+  
+  setCurrentUser(fakeUser);
+  
+  // Fake token
+  const fakeToken = 'fake-token-for-testing';
+  // socketService.connect(fakeToken); // Tạm comment vì chưa có token thật
 
     return () => {
       socketService.disconnect();
