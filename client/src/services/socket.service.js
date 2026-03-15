@@ -6,7 +6,7 @@ class SocketService {
   connect(token) {
     if (this.socket?.connected) return;
 
-    this.socket = io("http://localhost:3000", {
+    this.socket = io("http://172.16.99.181:3000", {
       auth: { token },
     });
   }
