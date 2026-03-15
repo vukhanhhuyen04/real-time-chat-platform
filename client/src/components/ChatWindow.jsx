@@ -94,10 +94,15 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
 
       // Đánh dấu các tin nhắn chưa đọc
       const unreadMessages = response.messages
-        .filter(msg => 
-          msg.receiver._id === currentUser._id && 
-          msg.status !== 'read'
-        )
+        .filter((msg) => {
+          const receiverId =
+            typeof msg.receiver === "object" ? msg.receiver._id : msg.receiver;
+
+          return (
+            (receiverId === currentUser.id || receiverId === currentUser._id) &&
+            msg.status !== "read"
+          );
+        })
         .map(msg => msg._id);
 
       if (unreadMessages.length > 0) {
@@ -172,10 +177,10 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
       <div className="border-b p-4 bg-white shadow-sm">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold">
-            {selectedUser.username?.charAt(0).toUpperCase()}
+            {selectedUser.name?.charAt(0).toUpperCase()}
           </div>
           <div>
-            <h2 className="font-semibold text-lg">{selectedUser.username}</h2>
+            <h2 className="font-semibold text-lg">{selectedUser.name}</h2>
             <p className="text-sm text-gray-500">{selectedUser.email}</p>
           </div>
         </div>
@@ -197,7 +202,10 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
         ) : (
           <>
             {messages.map((msg) => {
-              const isSent = msg.sender._id === currentUser._id;
+              const senderId =
+                typeof msg.sender === "object" ? msg.sender._id : msg.sender;
+
+              const isSent = senderId === currentUser.id || senderId === currentUser._id;
               
               return (
                 <div
@@ -214,7 +222,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                     <p className="break-words">{msg.content}</p>
                     <div className="flex items-center justify-between mt-1 gap-2">
                       <span className={`text-xs ${isSent ? 'text-blue-100' : 'text-gray-500'}`}>
-                        {formatTime(msg.timestamp)}
+                        {formatTime(msg.createdAt)}
                       </span>
                       {isSent && (
                         <span className="text-xs">
