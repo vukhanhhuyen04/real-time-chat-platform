@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API_URL = "http://172.16.99.181:3000/api";
+const API_URL = "http://localhost:3000/api";
 
 const api = axios.create({
   baseURL: API_URL,
@@ -24,9 +24,14 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      window.location.href = "/";
+      const token = localStorage.getItem("token");
+      // Chỉ redirect nếu đang có token (session hết hạn)
+      // Không redirect nếu đang login/register (chưa có token)
+      if (token) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        window.location.href = "/";
+      }
     }
     return Promise.reject(error);
   }
