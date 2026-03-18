@@ -6,11 +6,15 @@ export async function register(req, res) {
   try {
     const { name, email, password } = req.body;
 
+    console.log("REGISTER BODY:", req.body);
+
     if (!name || !email || !password) {
       return res.status(400).json({ message: "Vui lòng nhập đủ thông tin" });
     }
 
     const existingUser = await User.findOne({ email: email.toLowerCase() });
+    console.log("EXISTING USER:", existingUser);
+
     if (existingUser) {
       return res.status(409).json({ message: "Email đã tồn tại" });
     }
@@ -23,6 +27,8 @@ export async function register(req, res) {
       passwordHash,
     });
 
+    console.log("REGISTERED USER:", user);
+
     return res.status(201).json({
       message: "Đăng ký thành công",
       user: {
@@ -32,7 +38,8 @@ export async function register(req, res) {
       },
     });
   } catch (error) {
-    return res.status(500).json({ message: "Lỗi server" });
+    console.log("REGISTER ERROR:", error);
+    return res.status(500).json({ message: error.message });
   }
 }
 
@@ -40,12 +47,21 @@ export async function login(req, res) {
   try {
     const { email, password } = req.body;
 
+    console.log("LOGIN BODY:", req.body);
+
     const user = await User.findOne({ email: (email || "").toLowerCase() });
+    console.log("FOUND USER:", user);
+
     if (!user) {
       return res.status(401).json({ message: "Sai email hoặc mật khẩu" });
     }
 
+    console.log("INPUT PASSWORD:", password);
+    console.log("HASH IN DB:", user.passwordHash);
+
     const isMatch = await bcrypt.compare(password, user.passwordHash);
+    console.log("IS MATCH:", isMatch);
+
     if (!isMatch) {
       return res.status(401).json({ message: "Sai email hoặc mật khẩu" });
     }
@@ -66,6 +82,7 @@ export async function login(req, res) {
       },
     });
   } catch (error) {
+    console.log("LOGIN ERROR:", error);
     return res.status(500).json({ message: "Lỗi server" });
   }
 }
