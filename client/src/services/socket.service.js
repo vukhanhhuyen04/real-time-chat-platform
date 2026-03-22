@@ -6,8 +6,12 @@ class SocketService {
   connect(token) {
     if (this.socket?.connected) return;
 
-    this.socket = io("http://172.16.99.198:3000", {
+    const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
+
+    this.socket = io(SOCKET_URL, {
       auth: { token },
+      path: "/socket.io",
+      transports: ["websocket", "polling"],
     });
   }
 

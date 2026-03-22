@@ -16,7 +16,7 @@ const server = http.createServer(app);
 
 app.use(
   cors({
-    origin: true,
+    origin: process.env.CLIENT_URL,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
