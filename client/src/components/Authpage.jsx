@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import "./Authpage.css";
+import { authAPI } from "../services/api.services";
 
 // ── Watercolor SVG blobs (left panel background) ──
 const WatercolorBlobs = () => (
@@ -148,6 +149,11 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
   const [showPwd, setShowPwd] = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
 
+  // ── State thêm cho OTP đăng ký ──
+  const [registerStep, setRegisterStep] = useState("form"); // "form" | "otp"
+  const [otpCode, setOtpCode] = useState("");
+  const [resendCountdown, setResendCountdown] = useState(0);
+
   const [loginForm, setLoginForm] = useState({ email: "", password: "", remember: false });
   const [registerForm, setRegisterForm] = useState({ firstName: "", lastName: "", email: "", password: "", confirmPassword: "" });
   const [forgotForm, setForgotForm] = useState({ email: "" });
@@ -164,14 +170,25 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
     return () => clearTimeout(t);
   }, [successMsg]);
 
+  // Đếm ngược nút gửi lại OTP
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const t = setInterval(() => setResendCountdown((c) => c - 1), 1000);
+    return () => clearInterval(t);
+  }, [resendCountdown]);
+
   const switchTab = (nextTab) => {
     setTab(nextTab);
+    setRegisterStep("form");
+    setOtpCode("");
+    setResendCountdown(0);
     setError("");
     setSuccessMsg("");
     setShowPwd(false);
     setShowConfirmPwd(false);
   };
 
+  // ── Login (giữ nguyên) ──
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
@@ -189,10 +206,10 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
     }
   };
 
-  const handleRegister = async (e) => {
+  // ── Đăng ký bước 1: validate form rồi gửi OTP ──
+  const handleRegisterSendOtp = async (e) => {
     e.preventDefault();
     setError("");
-    setSuccessMsg("");
     if (!registerForm.firstName || !registerForm.email || !registerForm.password) {
       setError("Vui lòng nhập đầy đủ thông tin.");
       return;
@@ -201,12 +218,40 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
       setError("Mật khẩu xác nhận không khớp.");
       return;
     }
+    if (registerForm.password.length < 8) {
+      setError("Mật khẩu phải có ít nhất 8 ký tự.");
+      return;
+    }
+    setIsLoading(true);
+    try {
+      await authAPI.registerSendOtp(registerForm.email);
+      setRegisterStep("otp");
+      setOtpCode("");
+      setSuccessMsg(`Mã OTP đã gửi tới ${registerForm.email}`);
+      setResendCountdown(60);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Không thể gửi OTP, thử lại sau.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // ── Đăng ký bước 2: xác minh OTP + tạo tài khoản ──
+  const handleRegisterVerifyOtp = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (!otpCode || otpCode.length !== 6) {
+      setError("Vui lòng nhập mã OTP 6 chữ số.");
+      return;
+    }
     setIsLoading(true);
     try {
       const name = `${registerForm.firstName} ${registerForm.lastName}`.trim();
-      await onAuthSuccess("register", { name, email: registerForm.email, password: registerForm.password });
+      await authAPI.registerVerifyOtp(name, registerForm.email, registerForm.password, otpCode);
       setSuccessMsg("Đăng ký thành công! Hãy đăng nhập.");
       setTab("login");
+      setRegisterStep("form");
+      setOtpCode("");
       setRegisterForm({ firstName: "", lastName: "", email: "", password: "", confirmPassword: "" });
     } catch (err) {
       setError(err?.response?.data?.message || "Đăng ký thất bại, vui lòng thử lại.");
@@ -215,6 +260,24 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
     }
   };
 
+  // ── Gửi lại OTP ──
+  const handleResendOtp = async () => {
+    if (resendCountdown > 0) return;
+    setError("");
+    setIsLoading(true);
+    try {
+      await authAPI.registerSendOtp(registerForm.email);
+      setSuccessMsg("Đã gửi lại mã OTP.");
+      setResendCountdown(60);
+      setOtpCode("");
+    } catch (err) {
+      setError(err?.response?.data?.message || "Không thể gửi lại OTP.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // ── Forgot password (giữ nguyên) ──
   const handleForgotPassword = async (e) => {
     e.preventDefault();
     setError("");
@@ -241,8 +304,10 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
 
   const leftContent = {
     login:    { title: "Chào mừng trở lại!", sub: "Đăng nhập để tiếp tục trò chuyện cùng bạn bè và đồng nghiệp." },
-    register: { title: "Tạo tài khoản mới",  sub: "Đăng ký miễn phí và bắt đầu kết nối ngay hôm nay." },
-    forgot:   { title: "Quên mật khẩu?",     sub: "Nhập email đã đăng ký, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu cho bạn." },
+    register: registerStep === "otp"
+      ? { title: "Xác nhận email", sub: `Nhập mã 6 chữ số đã gửi tới ${registerForm.email}` }
+      : { title: "Tạo tài khoản mới", sub: "Đăng ký miễn phí và bắt đầu kết nối ngay hôm nay." },
+    forgot:   { title: "Quên mật khẩu?", sub: "Nhập email đã đăng ký, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu cho bạn." },
   };
 
   const dotIndex = tab === "login" ? 0 : tab === "register" ? 1 : 2;
@@ -298,6 +363,7 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
             )}
           </div>
 
+          {/* ── LOGIN ── */}
           {tab === "login" && (
             <form onSubmit={handleLogin} className="auth-form">
               <FormField label="Email">
@@ -331,8 +397,9 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
             </form>
           )}
 
-          {tab === "register" && (
-            <form onSubmit={handleRegister} className="auth-form">
+          {/* ── REGISTER bước 1: điền form ── */}
+          {tab === "register" && registerStep === "form" && (
+            <form onSubmit={handleRegisterSendOtp} className="auth-form">
               <div className="auth-name-row">
                 <FormField label="Họ" style={{ flex: 1 }}>
                   <FormInput type="text" placeholder="Nguyễn" value={registerForm.firstName}
@@ -361,7 +428,7 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
                   onChange={(e) => setRegisterForm({ ...registerForm, confirmPassword: e.target.value })} />
               </FormField>
 
-              <SubmitBtn loading={isLoading}>Tạo tài khoản</SubmitBtn>
+              <SubmitBtn loading={isLoading}>Tiếp theo</SubmitBtn>
 
               <div className="auth-bottom-text">
                 Đã có tài khoản?{" "}
@@ -370,6 +437,56 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
             </form>
           )}
 
+          {/* ── REGISTER bước 2: nhập OTP ── */}
+          {tab === "register" && registerStep === "otp" && (
+            <form onSubmit={handleRegisterVerifyOtp} className="auth-form">
+              <FormField label="Mã xác nhận (OTP)">
+                <input
+                  className="auth-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  style={{ letterSpacing: "8px", fontSize: "20px", textAlign: "center" }}
+                />
+              </FormField>
+
+              <div className="auth-login-actions">
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={() => {
+                    setRegisterStep("form");
+                    setOtpCode("");
+                    setError("");
+                    setSuccessMsg("");
+                  }}
+                >
+                  ← Quay lại
+                </button>
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={handleResendOtp}
+                  disabled={resendCountdown > 0 || isLoading}
+                  style={{ opacity: resendCountdown > 0 ? 0.45 : 1, cursor: resendCountdown > 0 ? "default" : "pointer" }}
+                >
+                  {resendCountdown > 0 ? `Gửi lại (${resendCountdown}s)` : "Gửi lại mã"}
+                </button>
+              </div>
+
+              <SubmitBtn loading={isLoading}>Xác nhận & Tạo tài khoản</SubmitBtn>
+
+              <div className="auth-bottom-text">
+                Đã có tài khoản?{" "}
+                <button type="button" onClick={() => switchTab("login")} className="auth-switch-btn">Đăng nhập</button>
+              </div>
+            </form>
+          )}
+
+          {/* ── FORGOT PASSWORD ── */}
           {tab === "forgot" && (
             <form onSubmit={handleForgotPassword} className="auth-form">
               <FormField label="Email khôi phục">
@@ -390,6 +507,8 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
     </div>
   );
 }
+
+// ── Sub-components (giữ nguyên từ file gốc) ──
 
 function FormField({ label, children, style = {} }) {
   return (

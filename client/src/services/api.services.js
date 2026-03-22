@@ -73,11 +73,19 @@ export const authAPI = {
     return response.data;
   },
 
-  register: async (name, email, password) => {
-    const response = await api.post("/auth/register", {
+  // Bước 1 đăng ký: kiểm tra email + gửi OTP
+  registerSendOtp: async (email) => {
+    const response = await api.post("/auth/register/send-otp", { email });
+    return response.data;
+  },
+
+  // Bước 2 đăng ký: xác minh OTP + tạo tài khoản
+  registerVerifyOtp: async (name, email, password, otp) => {
+    const response = await api.post("/auth/register/verify-otp", {
       name,
       email,
       password,
+      otp,
     });
     return response.data;
   },

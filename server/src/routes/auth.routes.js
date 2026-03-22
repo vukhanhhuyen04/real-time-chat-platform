@@ -1,11 +1,24 @@
 import express from "express";
-import { login, register, me } from "../controllers/auth.controller.js";
+import {
+  registerSendOtp,
+  registerVerifyOtp,
+  login,
+  me,
+} from "../controllers/auth.controller.js";
 import { requireAuth } from "../middlewares/auth.js";
 
 const router = express.Router();
 
-router.post("/register", register);
+// Đăng ký — bước 1: gửi OTP
+router.post("/register/send-otp", registerSendOtp);
+
+// Đăng ký — bước 2: xác minh OTP + tạo tài khoản
+router.post("/register/verify-otp", registerVerifyOtp);
+
+// Đăng nhập
 router.post("/login", login);
+
+// Lấy thông tin user hiện tại
 router.get("/me", requireAuth, me);
 
 export default router;
