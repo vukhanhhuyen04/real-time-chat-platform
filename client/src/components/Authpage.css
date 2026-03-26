@@ -529,3 +529,117 @@
     margin-right: 18px;
   }
 }
+
+/* ====================== CHAT APP - Đồng bộ phong cách với AuthPage ====================== */
+
+.chat-app {
+  display: flex;
+  height: 100vh;
+  background: #f0f7ee;
+  font-family: system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.chat-sidebar {
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-right: 1.5px solid #e8f5e2;
+  box-shadow: 2px 0 12px rgba(56, 130, 40, 0.08);
+  border-top-right-radius: 24px;
+  border-bottom-right-radius: 24px;
+  overflow: hidden;
+}
+
+.chat-user-header {
+  padding: 16px 20px;
+  border-bottom: 1.5px solid #e8f5e2;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.chat-user-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chat-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  box-shadow: 0 2px 8px rgba(61, 189, 107, 0.25);
+}
+
+.chat-user-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a3d28;
+}
+
+.chat-user-email {
+  margin: 0;
+  font-size: 11.5px;
+  color: #8ab898;
+}
+
+.chat-logout-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #f0fbf3;
+  border: 1.5px solid #d4edda;
+  color: #5a9070;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.chat-logout-btn:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+  transform: rotate(12deg);
+}
+
+.chat-conversation-list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Chat main area */
+.chat-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-top-left-radius: 24px;
+  border-bottom-left-radius: 24px;
+  overflow: hidden;
+}
+
+/* Tăng tính nhất quán */
+.chat-main .bg-white {
+  background: #fff;
+}
+
+.chat-main .border-slate-200,
+.chat-main .border-b {
+  border-color: #e8f5e2 !important;
+}

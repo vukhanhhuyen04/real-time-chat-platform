@@ -8,7 +8,6 @@ import { authAPI } from "./services/api.services";
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [selectedUser, setSelectedUser] = useState(null);
-  const [onlineUserIds, setOnlineUserIds] = useState([]);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -59,112 +58,102 @@ function App() {
   }
 
   return (
-    <div style={{ display: "flex", height: "100vh", background: "#f0f7ee" }}>
-      {/* ── Sidebar ── */}
-      <div
-        style={{
-          width: 320,
-          flexShrink: 0,
-          display: "flex",
-          flexDirection: "column",
-          background: "#fff",
-          borderRight: "1.5px solid #e8f5e2",
-          boxShadow: "2px 0 12px rgba(56,130,40,0.06)",
-        }}
-      >
-        {/* User info + logout — đồng bộ AuthPage */}
+    <div
+      className="h-screen w-full overflow-hidden"
+      style={{
+        background: "linear-gradient(135deg, #f6fcf5 0%, #eef9ed 100%)",
+      }}
+    >
+      <div className="h-full w-full p-3 md:p-4">
         <div
+          className="h-full w-full rounded-[24px] overflow-hidden flex"
           style={{
-            padding: "14px 18px",
-            borderBottom: "1.5px solid #e8f5e2",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            background: "#fff",
-            flexShrink: 0,
+            background: "#ffffff",
+            border: "1px solid #d4edda",
+            boxShadow: "0 14px 40px rgba(26, 61, 40, 0.08)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* Avatar */}
+          <div
+            className="w-[360px] max-w-[38%] min-w-[320px] flex flex-col"
+            style={{
+              background: "#ffffff",
+              borderRight: "1.5px solid #e8f5e2",
+            }}
+          >
             <div
+              className="px-5 py-4"
               style={{
-                width: 36,
-                height: 36,
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, #1a7a40, #3dbd6b)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#fff",
-                fontWeight: 700,
-                fontSize: 14,
-                flexShrink: 0,
+                borderBottom: "1.5px solid #e8f5e2",
+                background: "linear-gradient(135deg, #f0fbf3 0%, #f5fde8 100%)",
               }}
             >
-              {currentUser.name?.charAt(0).toUpperCase()}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0"
+                      style={{
+                        background:
+                          "linear-gradient(100deg, #1a7a40 0%, #3dbd6b 60%, #96d400 100%)",
+                        boxShadow: "0 6px 18px rgba(61, 189, 107, 0.22)",
+                      }}
+                    >
+                      <svg width="19" height="19" fill="none" viewBox="0 0 24 24">
+                        <path
+                          d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"
+                          fill="#fff"
+                        />
+                      </svg>
+                    </div>
+
+                    <div className="min-w-0">
+                      <h1
+                        className="text-[18px] font-bold truncate"
+                        style={{ color: "#1a3d28" }}
+                      >
+                        ChatApp
+                      </h1>
+                      <p
+                        className="text-[13px] truncate"
+                        style={{ color: "#5a9070" }}
+                      >
+                        Xin chào, {currentUser.name}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleLogout}
+                  className="px-3.5 h-10 rounded-xl text-sm font-semibold transition-all"
+                  style={{
+                    border: "1.5px solid #bfe8c8",
+                    background:
+                      "linear-gradient(135deg, #ffffff 0%, #f5fbf3 100%)",
+                    color: "#1a7a40",
+                  }}
+                >
+                  Đăng xuất
+                </button>
+              </div>
             </div>
-            <div>
-              <p style={{ fontSize: 13, fontWeight: 600, color: "#1a3d28", margin: 0 }}>
-                {currentUser.name}
-              </p>
-              <p style={{ fontSize: 11, color: "#8ab898", margin: 0 }}>
-                {currentUser.email}
-              </p>
+
+            <div className="flex-1 min-h-0">
+              <ConversationList
+                currentUser={currentUser}
+                selectedUser={selectedUser}
+                onSelectUser={setSelectedUser}
+              />
             </div>
           </div>
 
-          {/* Logout button */}
-          <button
-            onClick={handleLogout}
-            title="Đăng xuất"
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: "50%",
-              background: "#f0fbf3",
-              border: "1.5px solid #d4edda",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              color: "#5a9070",
-              transition: "all 0.2s",
-              flexShrink: 0,
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = "#fee2e2";
-              e.currentTarget.style.borderColor = "#fca5a5";
-              e.currentTarget.style.color = "#dc2626";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "#f0fbf3";
-              e.currentTarget.style.borderColor = "#d4edda";
-              e.currentTarget.style.color = "#5a9070";
-            }}
-          >
-            <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
-          </button>
+          <div className="flex-1 min-w-0">
+            <ChatWindow
+              selectedUser={selectedUser}
+              currentUser={currentUser}
+            />
+          </div>
         </div>
-
-        {/* ConversationList chiếm phần còn lại */}
-        <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-          <ConversationList
-            currentUser={currentUser}
-            onSelectUser={setSelectedUser}
-            selectedUser={selectedUser}
-            onlineUserIds={onlineUserIds}
-          />
-        </div>
-      </div>
-
-      {/* ── Chat area ── */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <ChatWindow
-          selectedUser={selectedUser}
-          currentUser={currentUser}
-        />
       </div>
     </div>
   );
