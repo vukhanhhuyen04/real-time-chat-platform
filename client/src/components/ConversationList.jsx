@@ -1,26 +1,8 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { messageAPI } from "../services/api.services";
+import UserAvatar from "./UserAvatar";
 
-// Gradient palette đồng bộ với AuthPage
-const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg, #1a7a40, #3dbd6b)",
-  "linear-gradient(135deg, #c8a000, #f5c800)",
-  "linear-gradient(135deg, #1a6b3a, #96d400)",
-  "linear-gradient(135deg, #2d9a52, #c8e000)",
-  "linear-gradient(135deg, #096929, #6ec93b)",
-  "linear-gradient(135deg, #3dbd6b, #c8e000)",
-  "linear-gradient(135deg, #1a3d28, #5dc77a)",
-  "linear-gradient(135deg, #e8c000, #6ec93b)",
-];
-
-const avatarGradient = (name = "") => {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
-};
 
 const NewChatIcon = () => (
   <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -32,29 +14,6 @@ const ChatBubbleIcon = () => (
   <svg width="22" height="22" fill="none" stroke="#3dbd6b" strokeWidth="1.5" viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
   </svg>
-);
-
-const Avatar = ({ name, size = 44, active = false }) => (
-  <div
-    style={{
-      width: size,
-      height: size,
-      borderRadius: "50%",
-      background: avatarGradient(name),
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      color: "#fff",
-      fontWeight: 700,
-      fontSize: size * 0.34,
-      flexShrink: 0,
-      border: active ? "2.5px solid #3dbd6b" : "2px solid transparent",
-      boxShadow: active ? "0 0 0 2px rgba(61,189,107,0.18)" : "none",
-      transition: "all 0.2s",
-    }}
-  >
-    {name?.charAt(0).toUpperCase()}
-  </div>
 );
 
 const OnlineDot = ({ online }) => (
@@ -141,18 +100,23 @@ const ConversationList = ({
       const response = await axios.get("/api/users", {
         headers: { Authorization: `Bearer ${token}` },
       });
+
       setAllUsers(
         (response.data || []).map((u) => ({
-          _id: u.id,
+          _id: u._id || u.id,
           name: u.name,
           email: u.email,
+          avatar: u.avatar || "",
         }))
       );
-    } catch {}
+    } catch {
+      setAllUsers([]);
+    }
   };
 
   const filteredUsers = allUsers.filter(
     (u) =>
+      u._id !== currentUser?._id &&
       u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.email?.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -186,7 +150,6 @@ const ConversationList = ({
         fontFamily: "system-ui, sans-serif",
       }}
     >
-      {/* ── Header ── */}
       <div
         style={{
           padding: "20px 18px 14px",
@@ -212,7 +175,6 @@ const ConversationList = ({
           </button>
         </div>
 
-        {/* Search — không có icon kính lúp bên trong */}
         <div style={{ position: "relative" }}>
           <input
             type="text"
@@ -248,7 +210,6 @@ const ConversationList = ({
         </div>
       </div>
 
-      {/* ── Search Results Dropdown ── */}
       {showSearch && searchQuery && (
         <div
           style={{
@@ -282,7 +243,7 @@ const ConversationList = ({
                   onMouseEnter={(e) => e.currentTarget.style.background = "#f5fbf3"}
                   onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
                 >
-                  <Avatar name={user.name} size={38} />
+                  <UserAvatar user={user} size={38} />
                   <div style={{ minWidth: 0 }}>
                     <p style={{ fontWeight: 600, fontSize: 13, color: "#1a3d28", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {user.name}
@@ -298,41 +259,10 @@ const ConversationList = ({
         </div>
       )}
 
-      {/* ── Favorites ── */}
-      {conversations.length > 0 && (
-        <div style={{ padding: "14px 18px 10px", flexShrink: 0, borderBottom: "1px solid #f0f9ec" }}>
-          <SectionLabel>Yêu thích</SectionLabel>
-          <div style={{ display: "flex", gap: 10, marginTop: 10, overflowX: "auto", paddingBottom: 2 }}>
-            {conversations.slice(0, 5).map((conv) => {
-              const isOnline = onlineUserIds.includes(conv.user._id);
-              const isActive = selectedUser?._id === conv.user._id;
-              return (
-                <button
-                  key={conv.user._id}
-                  onClick={() => handleSelectUser({ _id: conv.user._id, name: conv.user.name, email: conv.user.email })}
-                  style={{ flexShrink: 0, background: "none", border: "none", padding: 0, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}
-                  title={conv.user.name}
-                >
-                  <div style={{ position: "relative" }}>
-                    <Avatar name={conv.user.name} size={46} active={isActive} />
-                    <OnlineDot online={isOnline} />
-                  </div>
-                  <span style={{ fontSize: 10, color: "#5a9070", fontWeight: 500, maxWidth: 46, textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {conv.user.name?.split(" ").pop()}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ── List Label ── */}
       <div style={{ padding: "12px 18px 8px", flexShrink: 0 }}>
         <SectionLabel>Danh sách chat</SectionLabel>
       </div>
 
-      {/* ── Conversation List ── */}
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 10px 12px" }}>
         {conversations.length === 0 ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: 160, color: "#8ab898" }}>
@@ -349,7 +279,14 @@ const ConversationList = ({
             return (
               <div
                 key={conv.user._id}
-                onClick={() => handleSelectUser({ _id: conv.user._id, name: conv.user.name, email: conv.user.email })}
+                onClick={() =>
+                  handleSelectUser({
+                    _id: conv.user._id,
+                    name: conv.user.name,
+                    email: conv.user.email,
+                    avatar: conv.user.avatar || "",
+                  })
+                }
                 style={{
                   display: "flex", alignItems: "center", gap: 12,
                   padding: "10px 10px", borderRadius: 14, cursor: "pointer",
@@ -364,7 +301,15 @@ const ConversationList = ({
                 onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
               >
                 <div style={{ position: "relative", flexShrink: 0 }}>
-                  <Avatar name={conv.user.name} size={44} />
+                  <UserAvatar
+                    user={{
+                      _id: conv.user._id,
+                      name: conv.user.name,
+                      email: conv.user.email,
+                      avatar: conv.user.avatar || "",
+                    }}
+                    size={44}
+                  />
                   <OnlineDot online={isOnline} />
                 </div>
 

@@ -1,28 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import socketService from "../services/socket.service";
 import { messageAPI } from "../services/api.services";
+import UserAvatar from "./UserAvatar";
+import EmojiPicker from "emoji-picker-react";
 
-const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg, #1a7a40, #3dbd6b)",
-  "linear-gradient(135deg, #c8a000, #f5c800)",
-  "linear-gradient(135deg, #1a6b3a, #96d400)",
-  "linear-gradient(135deg, #2d9a52, #c8e000)",
-  "linear-gradient(135deg, #096929, #6ec93b)",
-  "linear-gradient(135deg, #3dbd6b, #c8e000)",
-  "linear-gradient(135deg, #1a3d28, #5dc77a)",
-  "linear-gradient(135deg, #e8c000, #6ec93b)",
-];
-
-const avatarGradient = (name = "") => {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
-};
 
 const UI = {
-  pageBg: "linear-gradient(135deg, #f6fcf5 0%, #eef9ed 100%)",
+  pageBg: "#f2f2f2",
   panelBg: "#ffffff",
   softBg: "#f5fbf3",
   softBg2: "#f0fbf3",
@@ -65,30 +49,6 @@ const formatDateSeparator = (timestamp) => {
   });
 };
 
-
-const UserAvatar = ({ name, size = 44, active = false }) => (
-  <div
-    style={{
-      width: size,
-      height: size,
-      borderRadius: "50%",
-      background: avatarGradient(name),
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      color: "#fff",
-      fontWeight: 700,
-      fontSize: size * 0.34,
-      flexShrink: 0,
-      border: active ? "2.5px solid #3dbd6b" : "2px solid transparent",
-      boxShadow: active ? "0 0 0 2px rgba(61,189,107,0.18)" : "none",
-      transition: "all 0.2s",
-    }}
-  >
-    {getInitial(name)}
-  </div>
-);
-
 const OnlineDot = ({ online = true }) => (
   <span
     style={{
@@ -115,19 +75,23 @@ const HeaderIconButton = ({ title, active = false, onClick, children }) => (
       width: 38,
       height: 38,
       borderRadius: "50%",
-      border: active ? "1.5px solid #bfe8c8" : "1.5px solid transparent",
-      background: active ? "linear-gradient(135deg, #f0fbf3 0%, #f5fde8 100%)" : "transparent",
-      color: active ? UI.green : UI.textSoft,
+      border: "1.5px solid transparent",
+      background: "transparent",
+      color: UI.textSoft,
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
       cursor: "pointer",
     }}
     onMouseEnter={(e) => {
-      if (!active) e.currentTarget.style.background = "#f5fbf3";
+      e.currentTarget.style.background = "#f5fbf3";
+      e.currentTarget.style.color = UI.green;
+      e.currentTarget.style.border = "1.5px solid #bfe8c8";
     }}
     onMouseLeave={(e) => {
-      if (!active) e.currentTarget.style.background = "transparent";
+      e.currentTarget.style.background = "transparent";
+      e.currentTarget.style.color = UI.textSoft;
+      e.currentTarget.style.border = "1.5px solid transparent";
     }}
   >
     {children}
@@ -183,16 +147,13 @@ const TypingIndicator = () => (
 );
 
 const ReadStatus = ({ status }) => {
-  const color =
-    status === "read"
-      ? "#3dbd6b"
-      : status === "delivered"
-      ? "#8ab898"
-      : "#bdd7c3";
+  const isRead = status === "read";
+
+  const color = isRead ? "#3dbd6b" : "#8ab898";
 
   return (
     <span style={{ fontSize: 11, color, fontWeight: 700, lineHeight: 1 }}>
-      ✓✓
+      {isRead ? "✓✓" : "✓"}
     </span>
   );
 };
@@ -218,6 +179,8 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const inputRef = useRef(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const emojiPickerRef = useRef(null);
 
   useEffect(() => {
     if (!selectedUser) return;
@@ -227,16 +190,35 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
 
   useEffect(() => {
     if (!selectedUser) return;
-
+    //sửa double tin nhắn
     socketService.onMessageReceive((data) => {
-      if (data.message.sender._id === selectedUser._id) {
-        setMessages((prev) => [...prev, data.message]);
-        socketService.markAsRead([data.message._id], data.message.sender._id);
+      const senderId =
+        typeof data.message.sender === "object"
+          ? data.message.sender._id
+          : data.message.sender;
+
+      if (senderId === selectedUser._id) {
+        setMessages((prev) => {
+          if (prev.some((msg) => msg._id === data.message._id)) return prev;
+          return [...prev, data.message];
+        });
+
+        socketService.markAsRead([data.message._id], senderId);
       }
     });
 
     socketService.onMessageSent((data) => {
-      setMessages((prev) => [...prev, data.message]);
+      const receiverId =
+        typeof data.message.receiver === "object"
+          ? data.message.receiver._id
+          : data.message.receiver;
+
+      if (receiverId === selectedUser._id) {
+        setMessages((prev) => {
+          if (prev.some((msg) => msg._id === data.message._id)) return prev;
+          return [...prev, data.message];
+        });
+      }
     });
 
     socketService.onMessageError((data) => {
@@ -273,6 +255,26 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
+  //emoji
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (
+        emojiPickerRef.current &&
+        !emojiPickerRef.current.contains(event.target)
+      ) {
+        setShowEmojiPicker(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleEmojiClick = (emojiData) => {
+    setNewMessage((prev) => prev + emojiData.emoji);
+    inputRef.current?.focus();
+  };
+
   const loadChatHistory = async () => {
     try {
       setLoading(true);
@@ -302,10 +304,12 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
 
   const handleSendMessage = (e) => {
     e.preventDefault();
-    if (!newMessage.trim()) return;
+
+    const content = newMessage.trim();
+    if (!content) return;
 
     try {
-      socketService.sendMessage(selectedUser._id, newMessage.trim());
+      socketService.sendMessage(selectedUser._id, content);
       setNewMessage("");
       socketService.stopTyping(selectedUser._id);
     } catch (error) {
@@ -325,6 +329,8 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
   };
 
   const handleKeyDown = (e) => {
+    if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
+
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage(e);
@@ -389,6 +395,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
   }
 
   return (
+    
     <div
       className="flex-1 flex h-full overflow-hidden"
       style={{ background: UI.pageBg }}
@@ -408,7 +415,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
           }}
         >
           <div style={{ position: "relative" }}>
-            <UserAvatar name={selectedUser.name} size={42} />
+            <UserAvatar user={selectedUser} size={42} />
             <OnlineDot online />
           </div>
 
@@ -475,7 +482,6 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
 
             <HeaderIconButton
               title={showInfo ? "Ẩn thông tin" : "Xem thông tin"}
-              active={showInfo}
               onClick={() => setShowInfo(!showInfo)}
             >
               <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -530,7 +536,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                   marginBottom: 12,
                 }}
               >
-                <UserAvatar name={selectedUser.name} size={52} />
+                <UserAvatar user={selectedUser} size={52} />
               </div>
               <p style={{ fontWeight: 700, color: UI.title, marginBottom: 4 }}>
                 {selectedUser.name}
@@ -557,7 +563,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                   >
                     {!isSent && (
                       <div style={{ marginRight: 8, alignSelf: "flex-end", flexShrink: 0 }}>
-                        <UserAvatar name={selectedUser.name} size={32} />
+                        <UserAvatar user={selectedUser} size={32} />
                       </div>
                     )}
 
@@ -585,11 +591,9 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                           borderRadius: isSent
                             ? "18px 18px 6px 18px"
                             : "18px 18px 18px 6px",
-                          background: isSent
-                            ? "linear-gradient(100deg, #1a7a40 0%, #3dbd6b 60%, #96d400 100%)"
-                            : "#ffffff",
+                          background: isSent ? "#3dbd6b" : "#e5e5e5",
                           color: isSent ? "#fff" : UI.title,
-                          border: isSent ? "none" : `1.5px solid ${UI.border}`,
+                          border: "none",
                           boxShadow: isSent
                             ? "0 4px 14px rgba(61,189,107,0.18)"
                             : "0 2px 8px rgba(56,130,40,0.05)",
@@ -643,32 +647,51 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
           }}
         >
           <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-            <button
-              type="button"
-              title="Emoji"
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: "50%",
-                border: `1.5px solid ${UI.border}`,
-                background: UI.softBg,
-                color: UI.textMuted,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              <svg style={{ width: 19, height: 19 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.8}
-                  d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </button>
+            <div style={{ position: "relative", flexShrink: 0 }} ref={emojiPickerRef}>
+              <button
+                type="button"
+                title="Emoji"
+                onClick={() => setShowEmojiPicker((prev) => !prev)}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: "50%",
+                  border: `1.5px solid ${UI.border}`,
+                  background: UI.softBg,
+                  color: UI.textMuted,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                <svg style={{ width: 19, height: 19 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1.8}
+                    d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+              </button>
+
+              {showEmojiPicker && (
+                <div
+                  style={{
+                    position: "absolute",
+                    bottom: 48,
+                    left: 0,
+                    zIndex: 1000,
+                    boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                    borderRadius: 12,
+                    overflow: "hidden",
+                  }}
+                >
+                  <EmojiPicker onEmojiClick={handleEmojiClick} />
+                </div>
+              )}
+            </div>
 
             <div className="flex-1 relative">
               <input
@@ -788,8 +811,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
             }}
           >
             <div style={{ position: "relative", marginBottom: 12 }}>
-              <UserAvatar name={selectedUser.name} size={86} />
-              <OnlineDot online />
+              <UserAvatar user={selectedUser} size={86} />
             </div>
 
             <h3
@@ -824,16 +846,6 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                 fontSize: 13,
               }}
             >
-              <span
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: "50%",
-                  background: UI.online,
-                  display: "inline-block",
-                }}
-              />
-              Đang hoạt động
             </div>
 
             <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
@@ -896,10 +908,10 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                     paddingBottom: 10,
                     background: "none",
                     border: "none",
-                    borderBottom: i === 0 ? "2px solid #3dbd6b" : "2px solid transparent",
-                    color: i === 0 ? UI.green : UI.textMuted,
+                    borderBottom: i === 0 ? "2px solid #000" : "2px solid transparent",
+                    color: "#000",
                     fontSize: 14,
-                    fontWeight: 700,
+                    fontWeight: i === 0 ? 700 : 500,
                     cursor: "pointer",
                   }}
                 >
