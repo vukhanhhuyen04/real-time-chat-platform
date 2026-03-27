@@ -1,9 +1,9 @@
-const Message = require('../models/Message');
-const User = require('../models/User');
-const mongoose = require('mongoose');
+import mongoose from "mongoose";
+import Message from "../models/Message.js";
+import User from "../models/User.js";
 
-//lay lich su chat
-exports.getChatHistory = async (req, res) => {
+// Lấy lịch sử chat giữa user hiện tại và 1 user khác
+export async function getChatHistory(req, res) {
   try {
     const { userId } = req.params;
     const currentUserId = req.user.id;
@@ -11,66 +11,99 @@ exports.getChatHistory = async (req, res) => {
     const messages = await Message.find({
       $or: [
         { sender: currentUserId, receiver: userId },
-        { sender: userId, receiver: currentUserId }
-      ]
+        { sender: userId, receiver: currentUserId },
+      ],
     })
-    .sort({ timestamp: 1 })
-    .populate('sender', 'username email')
-    .populate('receiver', 'username email')
-    .limit(100);
+      .sort({ createdAt: 1 })
+      .populate("sender", "name email")
+      .populate("receiver", "name email")
+      .limit(100);
 
-    res.json({
+    return res.json({
       success: true,
-      messages
+      messages,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: 'Lỗi khi lấy lịch sử chat',
-      error: error.message
+      message: "Lỗi khi lấy lịch sử chat",
+      error: error.message,
     });
   }
-};
+}
 
-//gui tin nhan
-exports.sendMessage = async (req, res) => {
+// Gửi tin nhắn bằng HTTP (backup)
+export async function sendMessage(req, res) {
   try {
     const { receiverId, content } = req.body;
     const senderId = req.user.id;
+
+    if (!receiverId || !content?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Thiếu người nhận hoặc nội dung",
+      });
+    }
+
+    if (receiverId === senderId) {
+      return res.status(400).json({
+        success: false,
+        message: "Không thể tự nhắn cho chính mình",
+      });
+    }
 
     const receiver = await User.findById(receiverId);
     if (!receiver) {
       return res.status(404).json({
         success: false,
-        message: 'Không tìm thấy người nhận'
+        message: "Không tìm thấy người nhận",
       });
     }
 
-    const message = new Message({
+    const sender = await User.findById(senderId).select("friends");
+    if (!sender) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy người gửi",
+      });
+    }
+
+    const isFriend = sender.friends.some(
+      (friendId) => friendId.toString() === receiverId
+    );
+
+    if (!isFriend) {
+      return res.status(403).json({
+        success: false,
+        message: "Bạn phải kết bạn trước khi nhắn tin",
+      });
+    }
+
+    const message = await Message.create({
       sender: senderId,
       receiver: receiverId,
       content: content.trim(),
-      status: 'sent'
+      status: "sent",
     });
 
-    await message.save();
-    await message.populate('sender', 'username email');
+    await message.populate("sender", "name email");
+    await message.populate("receiver", "name email");
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
-      message: message
+      message,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: 'Lỗi khi gửi tin nhắn',
-      error: error.message
+      message: "Lỗi khi gửi tin nhắn",
+      error: error.message,
     });
   }
-};
+}
 
-//Danh dau tin nhan da doc
-exports.markAsRead = async (req, res) => {
+// Đánh dấu đã đọc
+export async function markAsRead(req, res) {
   try {
     const { messageIds } = req.body;
     const currentUserId = req.user.id;
@@ -79,99 +112,97 @@ exports.markAsRead = async (req, res) => {
       {
         _id: { $in: messageIds },
         receiver: currentUserId,
-        status: { $ne: 'read' }
+        status: { $ne: "read" },
       },
       {
-        $set: { status: 'read' }
+        $set: { status: "read" },
       }
     );
 
-    res.json({
+    return res.json({
       success: true,
-      message: 'Đã đánh dấu tin nhắn là đã đọc'
+      message: "Đã đánh dấu tin nhắn là đã đọc",
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: 'Lỗi khi cập nhật trạng thái tin nhắn',
-      error: error.message
+      message: "Lỗi khi cập nhật trạng thái tin nhắn",
+      error: error.message,
     });
   }
-};
+}
 
-//Lay danh sach conversations
-exports.getConversations = async (req, res) => {
+// Lấy danh sách hội thoại
+export async function getConversations(req, res) {
   try {
-    const currentUserId = req.user.id;
+    const currentUserId = new mongoose.Types.ObjectId(req.user.id);
 
     const conversations = await Message.aggregate([
       {
         $match: {
-          $or: [
-            { sender: new mongoose.Types.ObjectId(currentUserId) },
-            { receiver: new mongoose.Types.ObjectId(currentUserId) }
-          ]
-        }
+          $or: [{ sender: currentUserId }, { receiver: currentUserId }],
+        },
       },
-      {
-        $sort: { timestamp: -1 }
-      },
+      { $sort: { createdAt: -1 } },
       {
         $group: {
           _id: {
             $cond: [
-              { $eq: ['$sender', new mongoose.Types.ObjectId(currentUserId)] },
-              '$receiver',
-              '$sender'
-            ]
+              { $eq: ["$sender", currentUserId] },
+              "$receiver",
+              "$sender",
+            ],
           },
-          lastMessage: { $first: '$$ROOT' },
+          lastMessage: { $first: "$$ROOT" },
           unreadCount: {
             $sum: {
               $cond: [
                 {
                   $and: [
-                    { $eq: ['$receiver', new mongoose.Types.ObjectId(currentUserId)] },
-                    { $ne: ['$status', 'read'] }
-                  ]
+                    { $eq: ["$receiver", currentUserId] },
+                    { $ne: ["$status", "read"] },
+                  ],
                 },
                 1,
-                0
-              ]
-            }
-          }
-        }
+                0,
+              ],
+            },
+          },
+        },
       },
       {
         $lookup: {
-          from: 'users',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'user'
-        }
+          from: "users",
+          localField: "_id",
+          foreignField: "_id",
+          as: "user",
+        },
       },
-      {
-        $unwind: '$user'
-      },
+      { $unwind: "$user" },
       {
         $project: {
-          'user.password': 0
-        }
+          _id: 1,
+          unreadCount: 1,
+          lastMessage: 1,
+          user: {
+            _id: "$user._id",
+            name: "$user.name",
+            email: "$user.email",
+          },
+        },
       },
-      {
-        $sort: { 'lastMessage.timestamp': -1 }
-      }
+      { $sort: { "lastMessage.createdAt": -1 } },
     ]);
 
-    res.json({
+    return res.json({
       success: true,
-      conversations
+      conversations,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: 'Lỗi khi lấy danh sách hội thoại',
-      error: error.message
+      message: "Lỗi khi lấy danh sách hội thoại",
+      error: error.message,
     });
   }
-};
+}

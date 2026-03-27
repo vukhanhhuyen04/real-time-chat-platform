@@ -2,13 +2,30 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
 export const requireAuth = async (req, res, next) => {
-  const token = req.headers.authorization?.split(" ")[1];
+  try {
+    const authHeader = req.headers.authorization;
 
-  if (!token) return res.status(401).json("No token");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ message: "No token provided" });
+    }
 
-  const decoded = jwt.verify(token, "SECRET_KEY");
+    const token = authHeader.split(" ")[1];
 
-  req.user = await User.findById(decoded.id).select("-password");
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-  next();
+    const user = await User.findById(decoded.userId).select("_id name email");
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
+    }
+
+    req.user = {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+    };
+
+    next();
+  } catch (error) {
+    return res.status(401).json({ message: "Invalid token" });
+  }
 };

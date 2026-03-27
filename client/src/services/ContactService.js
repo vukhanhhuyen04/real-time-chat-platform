@@ -1,0 +1,21 @@
+import api from "./api.services";
+
+export const searchUsers = async (keyword) => {
+  return api.get(`/contacts/search?keyword=${encodeURIComponent(keyword)}`);
+};
+
+export const sendFriendRequest = async (receiverId) => {
+  return api.post(`/contacts/request/${receiverId}`);
+};
+
+export const getReceivedRequests = async () => {
+  return api.get("/contacts/requests");
+};
+
+export const acceptFriendRequest = async (requestId) => {
+  return api.put(`/contacts/accept/${requestId}`);
+};
+
+export const getFriends = async () => {
+  return api.get("/contacts/friends");
+};

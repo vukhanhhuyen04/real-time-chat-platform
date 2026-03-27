@@ -1,11 +1,17 @@
-const express = require("express");
+import express from "express";
+import {
+  getChatHistory,
+  sendMessage,
+  markAsRead,
+  getConversations,
+} from "../controllers/message.controller.js";
+import { requireAuth } from "../middlewares/auth.js";
+
 const router = express.Router();
-const messageController = require("../controllers/message.controller");
 
-// Routes
-router.get('/conversations', messageController.getConversations);
-router.get('/:userId', messageController.getChatHistory);
-router.post('/', messageController.sendMessage);
-router.put('/read', messageController.markAsRead);
+router.get("/conversations", requireAuth, getConversations);
+router.get("/:userId", requireAuth, getChatHistory);
+router.post("/", requireAuth, sendMessage);
+router.put("/read", requireAuth, markAsRead);
 
-module.exports = router;
+export default router;

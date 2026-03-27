@@ -1,24 +1,24 @@
 import express from "express";
-import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import {
+  registerSendOtp,
+  registerVerifyOtp,
+  login,
+  me,
+} from "../controllers/auth.controller.js";
+import { requireAuth } from "../middlewares/auth.js";
 
 const router = express.Router();
 
-router.post("/login", async (req, res) => {
-  const { email, password } = req.body;
+// Đăng ký — bước 1: gửi OTP
+router.post("/register/send-otp", registerSendOtp);
 
-  const user = await User.findOne({ email });
+// Đăng ký — bước 2: xác minh OTP + tạo tài khoản
+router.post("/register/verify-otp", registerVerifyOtp);
 
-  if (!user) return res.status(400).json("User not found");
+// Đăng nhập
+router.post("/login", login);
 
-  const isMatch = await bcrypt.compare(password, user.password);
-  if (!isMatch) return res.status(400).json("Wrong password");
+// Lấy thông tin user hiện tại
+router.get("/me", requireAuth, me);
 
-  const token = jwt.sign(
-    { id: user._id },
-    "SECRET_KEY",
-    { expiresIn: "7d" }
-  );
-
-  res.json({ token, user });
-});
+export default router;
