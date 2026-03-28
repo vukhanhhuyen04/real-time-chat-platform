@@ -6,7 +6,7 @@ class SocketService {
   connect(token) {
     if (this.socket?.connected) return;
 
-    const SOCKET_URL = window.location.origin;
+    const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
 
     this.socket = io(SOCKET_URL, {
       auth: { token },
@@ -16,8 +16,6 @@ class SocketService {
       reconnectionAttempts: 5,
       reconnectionDelay: 1000,
     });
-
-    console.log("Socket connecting to:", SOCKET_URL); // để debug
   }
 
   disconnect() {
