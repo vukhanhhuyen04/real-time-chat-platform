@@ -1,29 +1,46 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import socketService from "../services/socket.service";
 import { messageAPI } from "../services/api.services";
-import UserAvatar from "./UserAvatar";
-import EmojiPicker from "emoji-picker-react";
 
-
-const UI = {
-  pageBg: "#f2f2f2",
-  panelBg: "#ffffff",
-  softBg: "#f5fbf3",
-  softBg2: "#f0fbf3",
-  border: "#d4edda",
-  borderSoft: "#e8f5e2",
-  title: "#1a3d28",
-  text: "#315a42",
-  textSoft: "#5a9070",
-  textMuted: "#8ab898",
-  green: "#3dbd6b",
-  greenDark: "#1a7a40",
-  greenLight: "#5dc77a",
-  greenLime: "#96d400",
-  online: "#5dc77a",
+const avatarColor = (name = "") => {
+  const colors = [
+    "#1a73e8", "#e53935", "#43a047", "#fb8c00",
+    "#8e24aa", "#00897b", "#d81b60", "#3949ab",
+  ];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return colors[Math.abs(hash) % colors.length];
 };
 
-const getInitial = (name = "") => name?.trim()?.charAt(0)?.toUpperCase() || "?";
+const TypingIndicator = () => (
+  <div className="flex justify-start mb-3">
+    <div className="bg-white border border-slate-200 rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm flex items-center gap-1.5">
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"
+          style={{ animationDelay: `${delay}ms` }}
+        />
+      ))}
+    </div>
+  </div>
+);
+
+const ReadStatus = ({ status }) => {
+  if (status === "read") return <span className="text-sky-500 text-xs">✓✓</span>;
+  if (status === "delivered") return <span className="text-slate-400 text-xs">✓✓</span>;
+  return <span className="text-slate-400 text-xs">✓</span>;
+};
+
+const DateSeparator = ({ date }) => (
+  <div className="flex items-center gap-3 my-5">
+    <div className="flex-1 h-px bg-slate-200" />
+    <span className="text-[11px] text-slate-400 font-medium px-2">{date}</span>
+    <div className="flex-1 h-px bg-slate-200" />
+  </div>
+);
 
 const formatTime = (timestamp) => {
   const date = new Date(timestamp);
@@ -49,127 +66,11 @@ const formatDateSeparator = (timestamp) => {
   });
 };
 
-const OnlineDot = ({ online = true }) => (
-  <span
-    style={{
-      position: "absolute",
-      bottom: 1,
-      right: 1,
-      width: 11,
-      height: 11,
-      borderRadius: "50%",
-      border: "2px solid #fff",
-      background: online ? UI.online : "#c8dcc0",
-      display: "block",
-    }}
-  />
-);
-
-const HeaderIconButton = ({ title, active = false, onClick, children }) => (
-  <button
-    type="button"
-    title={title}
-    onClick={onClick}
-    className="transition-all"
-    style={{
-      width: 38,
-      height: 38,
-      borderRadius: "50%",
-      border: "1.5px solid transparent",
-      background: "transparent",
-      color: UI.textSoft,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      cursor: "pointer",
-    }}
-    onMouseEnter={(e) => {
-      e.currentTarget.style.background = "#f5fbf3";
-      e.currentTarget.style.color = UI.green;
-      e.currentTarget.style.border = "1.5px solid #bfe8c8";
-    }}
-    onMouseLeave={(e) => {
-      e.currentTarget.style.background = "transparent";
-      e.currentTarget.style.color = UI.textSoft;
-      e.currentTarget.style.border = "1.5px solid transparent";
-    }}
-  >
-    {children}
-  </button>
-);
-
-const DateSeparator = ({ date }) => (
-  <div className="flex items-center gap-3 my-5">
-    <div style={{ flex: 1, height: 1, background: UI.borderSoft }} />
-    <span
-      style={{
-        fontSize: 11,
-        fontWeight: 700,
-        color: UI.textMuted,
-        letterSpacing: "0.3px",
-      }}
-    >
-      {date}
-    </span>
-    <div style={{ flex: 1, height: 1, background: UI.borderSoft }} />
-  </div>
-);
-
-const TypingIndicator = () => (
-  <div className="flex justify-start mb-3">
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 5,
-        padding: "10px 14px",
-        borderRadius: "18px 18px 18px 6px",
-        background: "#fff",
-        border: `1.5px solid ${UI.border}`,
-        boxShadow: "0 2px 8px rgba(61,189,107,0.05)",
-      }}
-    >
-      {[0, 150, 300].map((delay) => (
-        <span
-          key={delay}
-          className="animate-bounce"
-          style={{
-            width: 7,
-            height: 7,
-            borderRadius: "50%",
-            background: UI.greenLight,
-            animationDelay: `${delay}ms`,
-          }}
-        />
-      ))}
-    </div>
-  </div>
-);
-
-const ReadStatus = ({ status }) => {
-  const isRead = status === "read";
-
-  const color = isRead ? "#3dbd6b" : "#8ab898";
-
-  return (
-    <span style={{ fontSize: 11, color, fontWeight: 700, lineHeight: 1 }}>
-      {isRead ? "✓✓" : "✓"}
-    </span>
-  );
+const statusLabel = (isOnline) => {
+  return isOnline ? "Đang hoạt động" : "Ngoại tuyến";
 };
 
-const EmptyChatIcon = () => (
-  <svg width="42" height="42" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.5"
-      d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-    />
-  </svg>
-);
-
-const ChatWindow = ({ selectedUser, currentUser }) => {
+const ChatWindow = ({ selectedUser, currentUser, onlineUserIds = [] }) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
@@ -179,8 +80,11 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const inputRef = useRef(null);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const emojiPickerRef = useRef(null);
+
+  const isUserOnline = useMemo(() => {
+    if (!selectedUser?._id) return false;
+    return onlineUserIds.includes(selectedUser._id);
+  }, [onlineUserIds, selectedUser]);
 
   useEffect(() => {
     if (!selectedUser) return;
@@ -190,35 +94,16 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
 
   useEffect(() => {
     if (!selectedUser) return;
-    //sửa double tin nhắn
+
     socketService.onMessageReceive((data) => {
-      const senderId =
-        typeof data.message.sender === "object"
-          ? data.message.sender._id
-          : data.message.sender;
-
-      if (senderId === selectedUser._id) {
-        setMessages((prev) => {
-          if (prev.some((msg) => msg._id === data.message._id)) return prev;
-          return [...prev, data.message];
-        });
-
-        socketService.markAsRead([data.message._id], senderId);
+      if (data.message.sender._id === selectedUser._id) {
+        setMessages((prev) => [...prev, data.message]);
+        socketService.markAsRead([data.message._id], data.message.sender._id);
       }
     });
 
     socketService.onMessageSent((data) => {
-      const receiverId =
-        typeof data.message.receiver === "object"
-          ? data.message.receiver._id
-          : data.message.receiver;
-
-      if (receiverId === selectedUser._id) {
-        setMessages((prev) => {
-          if (prev.some((msg) => msg._id === data.message._id)) return prev;
-          return [...prev, data.message];
-        });
-      }
+      setMessages((prev) => [...prev, data.message]);
     });
 
     socketService.onMessageError((data) => {
@@ -228,7 +113,9 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
     socketService.onMessageReadConfirmed((data) => {
       setMessages((prev) =>
         prev.map((msg) =>
-          data.messageIds.includes(msg._id) ? { ...msg, status: "read" } : msg
+          data.messageIds.includes(msg._id)
+            ? { ...msg, status: "read" }
+            : msg
         )
       );
     });
@@ -255,26 +142,6 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  //emoji
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (
-        emojiPickerRef.current &&
-        !emojiPickerRef.current.contains(event.target)
-      ) {
-        setShowEmojiPicker(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleEmojiClick = (emojiData) => {
-    setNewMessage((prev) => prev + emojiData.emoji);
-    inputRef.current?.focus();
-  };
-
   const loadChatHistory = async () => {
     try {
       setLoading(true);
@@ -284,9 +151,13 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
       const unreadMessages = response.messages
         .filter((msg) => {
           const receiverId =
-            typeof msg.receiver === "object" ? msg.receiver._id : msg.receiver;
+            typeof msg.receiver === "object"
+              ? msg.receiver._id
+              : msg.receiver;
+
           return (
-            (receiverId === currentUser.id || receiverId === currentUser._id) &&
+            (receiverId === currentUser.id ||
+              receiverId === currentUser._id) &&
             msg.status !== "read"
           );
         })
@@ -304,12 +175,10 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
 
   const handleSendMessage = (e) => {
     e.preventDefault();
-
-    const content = newMessage.trim();
-    if (!content) return;
+    if (!newMessage.trim()) return;
 
     try {
-      socketService.sendMessage(selectedUser._id, content);
+      socketService.sendMessage(selectedUser._id, newMessage.trim());
       setNewMessage("");
       socketService.stopTyping(selectedUser._id);
     } catch (error) {
@@ -323,14 +192,13 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
 
     socketService.startTyping(selectedUser._id);
+
     typingTimeoutRef.current = setTimeout(() => {
       socketService.stopTyping(selectedUser._id);
     }, 1000);
   };
 
   const handleKeyDown = (e) => {
-    if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
-
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage(e);
@@ -339,6 +207,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
 
   const groupedMessages = messages.reduce((acc, msg, index) => {
     const dateKey = new Date(msg.createdAt).toDateString();
+
     if (
       index === 0 ||
       new Date(messages[index - 1]?.createdAt).toDateString() !== dateKey
@@ -349,44 +218,34 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
         key: `date-${dateKey}`,
       });
     }
+
     acc.push({ type: "message", msg });
     return acc;
   }, []);
 
   if (!selectedUser) {
     return (
-      <div
-        className="flex-1 flex items-center justify-center"
-        style={{ background: UI.pageBg }}
-      >
-        <div className="text-center px-6">
-          <div
-            style={{
-              width: 92,
-              height: 92,
-              borderRadius: "50%",
-              margin: "0 auto 16px",
-              background: "linear-gradient(135deg, #f0fbf3 0%, #f5fde8 100%)",
-              border: `1.5px solid ${UI.border}`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: UI.green,
-            }}
-          >
-            <EmptyChatIcon />
+      <div className="flex-1 flex items-center justify-center bg-slate-50 min-h-0">
+        <div className="text-center">
+          <div className="w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-5 bg-gradient-to-br from-blue-100 to-sky-50">
+            <svg
+              className="w-12 h-12 text-blue-500"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.5}
+                d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
+              />
+            </svg>
           </div>
-          <h3
-            style={{
-              fontSize: 19,
-              fontWeight: 700,
-              color: UI.title,
-              marginBottom: 6,
-            }}
-          >
+          <h3 className="text-lg font-semibold text-slate-700 mb-1">
             Bắt đầu trò chuyện
           </h3>
-          <p style={{ fontSize: 13, color: UI.textMuted }}>
+          <p className="text-sm text-slate-400">
             Chọn một người từ danh sách để nhắn tin
           </p>
         </div>
@@ -395,96 +254,88 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
   }
 
   return (
-    
-    <div
-      className="flex-1 flex h-full overflow-hidden"
-      style={{ background: UI.pageBg }}
-    >
-      {/* Main chat area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+    <div className="flex-1 flex h-full min-h-0 overflow-hidden bg-white rounded-r-3xl">
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50">
         {/* Header */}
-        <div
-          style={{
-            padding: "14px 18px",
-            background: "#fff",
-            borderBottom: `1.5px solid ${UI.borderSoft}`,
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ position: "relative" }}>
-            <UserAvatar user={selectedUser} size={42} />
-            <OnlineDot online />
+        <div className="px-5 py-4 bg-white border-b border-slate-200 flex items-center gap-3 flex-shrink-0 shadow-sm">
+          <div className="relative">
+            <div
+              className="w-11 h-11 rounded-full flex items-center justify-center text-white font-semibold text-sm shadow-sm"
+              style={{ background: avatarColor(selectedUser.name) }}
+            >
+              {selectedUser.name?.charAt(0).toUpperCase()}
+            </div>
+            <span
+              className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${
+                isUserOnline ? "bg-emerald-400" : "bg-slate-300"
+              }`}
+            />
           </div>
 
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h2
-              style={{
-                fontWeight: 700,
-                fontSize: 15,
-                color: UI.title,
-                lineHeight: 1.2,
-                margin: 0,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
+          <div className="flex-1 min-w-0">
+            <h2 className="font-semibold text-slate-800 text-sm leading-tight truncate">
               {selectedUser.name}
             </h2>
             <p
-              style={{
-                fontSize: 12,
-                color: UI.green,
-                fontWeight: 600,
-                margin: "3px 0 0",
-              }}
+              className={`text-xs font-medium ${
+                isUserOnline ? "text-emerald-500" : "text-slate-400"
+              }`}
             >
-              Đang hoạt động
+              {statusLabel(isUserOnline)}
             </p>
           </div>
 
           <div className="flex items-center gap-1">
-            <HeaderIconButton title="Gọi thoại">
-              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.8}
-                  d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
-                />
-              </svg>
-            </HeaderIconButton>
+            {[
+              {
+                title: "Gọi thoại",
+                icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z",
+              },
+              {
+                title: "Gọi video",
+                icon: "M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z",
+              },
+              {
+                title: "Tìm kiếm",
+                icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z",
+              },
+            ].map((btn) => (
+              <button
+                key={btn.title}
+                title={btn.title}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-slate-100 transition-colors text-slate-500"
+              >
+                <svg
+                  style={{ width: 18, height: 18 }}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1.8}
+                    d={btn.icon}
+                  />
+                </svg>
+              </button>
+            ))}
 
-            <HeaderIconButton title="Gọi video">
-              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.8}
-                  d="M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-                />
-              </svg>
-            </HeaderIconButton>
-
-            <HeaderIconButton title="Tìm kiếm">
-              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.8}
-                  d="M21 21l-4.35-4.35m1.85-4.65a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"
-                />
-              </svg>
-            </HeaderIconButton>
-
-            <HeaderIconButton
+            <button
               title={showInfo ? "Ẩn thông tin" : "Xem thông tin"}
               onClick={() => setShowInfo(!showInfo)}
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                showInfo
+                  ? "bg-blue-50 text-blue-600"
+                  : "hover:bg-slate-100 text-slate-500"
+              }`}
             >
-              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg
+                style={{ width: 18, height: 18 }}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -492,56 +343,34 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                   d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                 />
               </svg>
-            </HeaderIconButton>
+            </button>
           </div>
         </div>
 
-        {/* Messages */}
-        <div
-          className="flex-1 overflow-y-auto"
-          style={{ padding: "16px 18px", background: UI.pageBg }}
-        >
+        {/* Message list */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
           {loading ? (
             <div className="flex items-center justify-center h-full">
-              <div style={{ textAlign: "center", color: UI.textMuted }}>
-                <div
-                  className="animate-spin"
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: "50%",
-                    border: "2px solid #3dbd6b",
-                    borderTopColor: "transparent",
-                    margin: "0 auto 12px",
-                  }}
-                />
-                <p style={{ fontSize: 13 }}>Đang tải...</p>
+              <div className="text-center text-slate-400">
+                <div className="animate-spin rounded-full h-10 w-10 border-2 border-blue-500 border-t-transparent mx-auto mb-3" />
+                <p className="text-sm">Đang tải...</p>
               </div>
             </div>
           ) : messages.length === 0 ? (
-            <div
-              className="flex flex-col items-center justify-center h-full"
-              style={{ color: UI.textMuted }}
-            >
+            <div className="flex flex-col items-center justify-center h-full text-slate-400">
               <div
-                style={{
-                  width: 68,
-                  height: 68,
-                  borderRadius: "50%",
-                  background: "linear-gradient(135deg, #f0fbf3 0%, #f5fde8 100%)",
-                  border: `1.5px solid ${UI.border}`,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginBottom: 12,
-                }}
+                className="w-16 h-16 rounded-full flex items-center justify-center mb-3"
+                style={{ background: avatarColor(selectedUser.name) + "22" }}
               >
-                <UserAvatar user={selectedUser} size={52} />
+                <span
+                  className="text-2xl font-bold"
+                  style={{ color: avatarColor(selectedUser.name) }}
+                >
+                  {selectedUser.name?.charAt(0).toUpperCase()}
+                </span>
               </div>
-              <p style={{ fontWeight: 700, color: UI.title, marginBottom: 4 }}>
-                {selectedUser.name}
-              </p>
-              <p style={{ fontSize: 13 }}>Hãy gửi tin nhắn đầu tiên!</p>
+              <p className="font-medium text-slate-600">{selectedUser.name}</p>
+              <p className="text-sm mt-1">Hãy gửi tin nhắn đầu tiên</p>
             </div>
           ) : (
             <>
@@ -559,69 +388,56 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                 return (
                   <div
                     key={msg._id}
-                    className={`flex mb-3 ${isSent ? "justify-end" : "justify-start"}`}
+                    className={`flex mb-3 ${
+                      isSent ? "justify-end" : "justify-start"
+                    }`}
                   >
                     {!isSent && (
-                      <div style={{ marginRight: 8, alignSelf: "flex-end", flexShrink: 0 }}>
-                        <UserAvatar user={selectedUser} size={32} />
+                      <div
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold mr-2 flex-shrink-0 self-end"
+                        style={{ background: avatarColor(selectedUser.name) }}
+                      >
+                        {selectedUser.name?.charAt(0).toUpperCase()}
                       </div>
                     )}
 
                     <div
-                      className={`max-w-sm lg:max-w-md flex flex-col ${
+                      className={`group max-w-[78%] lg:max-w-[60%] flex flex-col ${
                         isSent ? "items-end" : "items-start"
                       }`}
                     >
                       {!isSent && (
-                        <span
-                          style={{
-                            fontSize: 11,
-                            color: UI.textMuted,
-                            marginBottom: 4,
-                            marginLeft: 4,
-                          }}
-                        >
+                        <span className="text-[11px] text-slate-400 mb-1 ml-1">
                           {selectedUser.name}
                         </span>
                       )}
 
                       <div
-                        style={{
-                          padding: "10px 14px",
-                          borderRadius: isSent
-                            ? "18px 18px 6px 18px"
-                            : "18px 18px 18px 6px",
-                          background: isSent ? "#3dbd6b" : "#e5e5e5",
-                          color: isSent ? "#fff" : UI.title,
-                          border: "none",
-                          boxShadow: isSent
-                            ? "0 4px 14px rgba(61,189,107,0.18)"
-                            : "0 2px 8px rgba(56,130,40,0.05)",
-                        }}
+                        className={`px-4 py-2.5 shadow-sm ${
+                          isSent
+                            ? "text-white rounded-2xl rounded-br-sm"
+                            : "bg-white text-slate-800 rounded-2xl rounded-bl-sm border border-slate-200"
+                        }`}
+                        style={
+                          isSent
+                            ? {
+                                background:
+                                  "linear-gradient(135deg, #1a73e8, #1558c0)",
+                              }
+                            : {}
+                        }
                       >
-                        <p
-                          style={{
-                            fontSize: 14,
-                            lineHeight: 1.5,
-                            margin: 0,
-                            wordBreak: "break-word",
-                          }}
-                        >
+                        <p className="text-sm break-words leading-relaxed">
                           {msg.content}
                         </p>
                       </div>
 
                       <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                          marginTop: 5,
-                          padding: "0 4px",
-                          flexDirection: isSent ? "row-reverse" : "row",
-                        }}
+                        className={`flex items-center gap-1 mt-1 px-1 ${
+                          isSent ? "flex-row-reverse" : ""
+                        }`}
                       >
-                        <span style={{ fontSize: 11, color: UI.textMuted }}>
+                        <span className="text-[11px] text-slate-400">
                           {formatTime(msg.createdAt)}
                         </span>
                         {isSent && <ReadStatus status={msg.status} />}
@@ -637,61 +453,27 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
           )}
         </div>
 
-        {/* Composer */}
-        <div
-          style={{
-            padding: "12px 14px",
-            borderTop: `1.5px solid ${UI.borderSoft}`,
-            background: "#fff",
-            flexShrink: 0,
-          }}
-        >
+        {/* Input */}
+        <div className="px-4 py-3 bg-white border-t border-slate-200 flex-shrink-0">
           <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-            <div style={{ position: "relative", flexShrink: 0 }} ref={emojiPickerRef}>
-              <button
-                type="button"
-                title="Emoji"
-                onClick={() => setShowEmojiPicker((prev) => !prev)}
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: "50%",
-                  border: `1.5px solid ${UI.border}`,
-                  background: UI.softBg,
-                  color: UI.textMuted,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  flexShrink: 0,
-                }}
+            <button
+              type="button"
+              className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 transition-colors text-slate-400 flex-shrink-0"
+            >
+              <svg
+                style={{ width: 20, height: 20 }}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
               >
-                <svg style={{ width: 19, height: 19 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={1.8}
-                    d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-              </button>
-
-              {showEmojiPicker && (
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: 48,
-                    left: 0,
-                    zIndex: 1000,
-                    boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
-                    borderRadius: 12,
-                    overflow: "hidden",
-                  }}
-                >
-                  <EmojiPicker onEmojiClick={handleEmojiClick} />
-                </div>
-              )}
-            </div>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.8}
+                  d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </button>
 
             <div className="flex-1 relative">
               <input
@@ -701,47 +483,20 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                 onChange={handleTyping}
                 onKeyDown={handleKeyDown}
                 placeholder="Nhập tin nhắn..."
-                style={{
-                  width: "100%",
-                  height: 44,
-                  borderRadius: 14,
-                  border: `1.5px solid ${UI.border}`,
-                  background: UI.softBg,
-                  color: UI.title,
-                  fontSize: 14,
-                  outline: "none",
-                  padding: "0 14px",
-                  transition: "all 0.2s",
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.background = "#fff";
-                  e.currentTarget.style.borderColor = "#9fddb0";
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.background = UI.softBg;
-                  e.currentTarget.style.borderColor = UI.border;
-                }}
+                className="w-full bg-slate-100 rounded-2xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:bg-white transition-all"
               />
             </div>
 
             <button
               type="button"
-              title="Đính kèm"
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: "50%",
-                border: `1.5px solid ${UI.border}`,
-                background: UI.softBg,
-                color: UI.textMuted,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
+              className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-slate-100 transition-colors text-slate-400 flex-shrink-0"
             >
-              <svg style={{ width: 19, height: 19 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg
+                style={{ width: 20, height: 20 }}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -754,33 +509,24 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
             <button
               type="submit"
               disabled={!newMessage.trim()}
-              title="Gửi"
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: "50%",
-                border: "none",
-                background: newMessage.trim()
-                  ? "linear-gradient(100deg, #1a7a40 0%, #3dbd6b 60%, #96d400 100%)"
-                  : "#cfe8d5",
-                color: "#fff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: newMessage.trim() ? "pointer" : "not-allowed",
-                flexShrink: 0,
-                boxShadow: newMessage.trim()
-                  ? "0 4px 14px rgba(61,189,107,0.22)"
-                  : "none",
-                transition: "all 0.2s",
-              }}
+              className="w-10 h-10 flex items-center justify-center rounded-full text-white transition-all flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+              style={
+                newMessage.trim()
+                  ? { background: "linear-gradient(135deg, #1a73e8, #1558c0)" }
+                  : { background: "#c7d7f5" }
+              }
             >
-              <svg style={{ width: 16, height: 16 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg
+                style={{ width: 16, height: 16 }}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   strokeWidth={2}
-                  d="M12 19l9 2-9-18-9 18 9 2zm0 0v-8"
+                  d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
                 />
               </svg>
             </button>
@@ -788,190 +534,127 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
         </div>
       </div>
 
-      {/* Info panel */}
-      {showInfo && selectedUser && (
-        <div
-          style={{
-            width: 300,
-            background: "#fff",
-            borderLeft: `1.5px solid ${UI.borderSoft}`,
-            display: "flex",
-            flexDirection: "column",
-            flexShrink: 0,
-            overflowY: "auto",
-          }}
-        >
-          <div
-            style={{
-              padding: "26px 22px 18px",
-              borderBottom: `1px solid ${UI.borderSoft}`,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ position: "relative", marginBottom: 12 }}>
-              <UserAvatar user={selectedUser} size={86} />
-            </div>
+      {/* Right panel */}
+      {showInfo && (
+        <div className="w-80 bg-white border-l border-slate-200 flex flex-col flex-shrink-0 overflow-hidden">
+          <div className="px-6 pt-8 pb-5 border-b border-slate-200 flex-shrink-0">
+            <div className="flex flex-col items-center text-center">
+              <div
+                className="w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl font-bold mb-3 shadow-sm"
+                style={{ background: avatarColor(selectedUser.name) }}
+              >
+                {selectedUser.name?.charAt(0).toUpperCase()}
+              </div>
 
-            <h3
-              style={{
-                fontWeight: 700,
-                fontSize: 16,
-                color: UI.title,
-                margin: 0,
-              }}
-            >
-              {selectedUser.name}
-            </h3>
-            <p
-              style={{
-                fontSize: 13,
-                color: UI.textMuted,
-                margin: "6px 0 0",
-                textAlign: "center",
-                wordBreak: "break-word",
-              }}
-            >
-              {selectedUser.email}
-            </p>
+              <h3 className="font-bold text-slate-800 text-xl">
+                {selectedUser.name}
+              </h3>
+              <p className="text-sm text-slate-400 mt-1 break-all">
+                {selectedUser.email}
+              </p>
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-                marginTop: 10,
-                color: UI.textSoft,
-                fontSize: 13,
-              }}
-            >
-            </div>
-
-            <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
-              {[
-                {
-                  title: "Gọi thoại",
-                  icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z",
-                },
-                {
-                  title: "Gọi video",
-                  icon: "M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z",
-                },
-                {
-                  title: "Email",
-                  icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
-                },
-              ].map((btn) => (
-                <button
-                  key={btn.title}
-                  title={btn.title}
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: "50%",
-                    border: `1.5px solid ${UI.border}`,
-                    background: UI.softBg,
-                    color: UI.textSoft,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                  }}
+              <div className="flex items-center gap-2 mt-2">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    isUserOnline ? "bg-emerald-400" : "bg-slate-300"
+                  }`}
+                />
+                <span
+                  className={`text-sm font-medium ${
+                    isUserOnline ? "text-emerald-500" : "text-slate-400"
+                  }`}
                 >
-                  <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.8}
-                      d={btn.icon}
-                    />
-                  </svg>
-                </button>
-              ))}
+                  {statusLabel(isUserOnline)}
+                </span>
+              </div>
+
+              <div className="flex gap-3 mt-5">
+                {[
+                  {
+                    icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z",
+                    label: "Gọi thoại",
+                  },
+                  {
+                    icon: "M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z",
+                    label: "Video",
+                  },
+                  {
+                    icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
+                    label: "Email",
+                  },
+                ].map((btn) => (
+                  <button
+                    key={btn.label}
+                    title={btn.label}
+                    className="w-11 h-11 rounded-full flex items-center justify-center text-slate-500 hover:bg-blue-50 hover:text-blue-600 transition-colors border border-slate-200"
+                  >
+                    <svg
+                      style={{ width: 18, height: 18 }}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={1.8}
+                        d={btn.icon}
+                      />
+                    </svg>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div style={{ padding: "16px 18px 20px" }}>
-            <div
-              style={{
-                display: "flex",
-                gap: 18,
-                borderBottom: `1px solid ${UI.borderSoft}`,
-                marginBottom: 14,
-              }}
-            >
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-5 pb-6">
+            <div className="flex gap-4 border-b border-slate-200 mb-4">
               {["File đính kèm", "Hình ảnh"].map((tab, i) => (
                 <button
                   key={tab}
-                  style={{
-                    paddingBottom: 10,
-                    background: "none",
-                    border: "none",
-                    borderBottom: i === 0 ? "2px solid #000" : "2px solid transparent",
-                    color: "#000",
-                    fontSize: 14,
-                    fontWeight: i === 0 ? 700 : 500,
-                    cursor: "pointer",
-                  }}
+                  className={`pb-2 text-sm font-medium border-b-2 transition-colors ${
+                    i === 0
+                      ? "border-blue-500 text-blue-600"
+                      : "border-transparent text-slate-400 hover:text-slate-600"
+                  }`}
                 >
                   {tab}
                 </button>
               ))}
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="space-y-3">
               {[
                 {
                   name: "Tài liệu dự án.pdf",
                   icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
-                  color: "#e06868",
-                  bg: "#fff1f1",
+                  color: "#e53935",
                 },
                 {
                   name: "Báo cáo tháng 3.docx",
                   icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
-                  color: UI.greenDark,
-                  bg: "#eef9ef",
+                  color: "#1a73e8",
                 },
                 {
                   name: "Demo video.mp4",
                   icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
-                  color: UI.green,
-                  bg: "#effbf2",
+                  color: "#43a047",
                 },
               ].map((file) => (
                 <div
                   key={file.name}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "8px 6px",
-                    borderRadius: 12,
-                    cursor: "pointer",
-                    transition: "background 0.15s",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "#f5fbf3";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = "transparent";
-                  }}
+                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors group"
                 >
                   <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 12,
-                      background: file.bg,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
+                    className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                    style={{ background: file.color + "18" }}
                   >
-                    <svg style={{ width: 18, height: 18, color: file.color }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg
+                      style={{ width: 18, height: 18, color: file.color }}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
                       <path
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -980,35 +663,14 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                       />
                     </svg>
                   </div>
-                  <span
-                    style={{
-                      fontSize: 14,
-                      color: UI.text,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
+                  <span className="text-sm text-slate-600 truncate group-hover:text-blue-600 transition-colors">
                     {file.name}
                   </span>
                 </div>
               ))}
             </div>
 
-            <button
-              style={{
-                width: "100%",
-                marginTop: 16,
-                height: 44,
-                borderRadius: 14,
-                border: "1.5px solid #bfe8c8",
-                background: "linear-gradient(135deg, #f0fbf3 0%, #f5fde8 100%)",
-                color: UI.greenDark,
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
+            <button className="w-full mt-5 py-2.5 rounded-xl border border-blue-200 text-blue-600 text-sm font-medium hover:bg-blue-50 transition-colors">
               Xem tất cả
             </button>
           </div>

@@ -45,11 +45,37 @@ export async function sendMessage(req, res) {
       });
     }
 
+    if (receiverId === senderId) {
+      return res.status(400).json({
+        success: false,
+        message: "Không thể tự nhắn cho chính mình",
+      });
+    }
+
     const receiver = await User.findById(receiverId);
     if (!receiver) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy người nhận",
+      });
+    }
+
+    const sender = await User.findById(senderId).select("friends");
+    if (!sender) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy người gửi",
+      });
+    }
+
+    const isFriend = sender.friends.some(
+      (friendId) => friendId.toString() === receiverId
+    );
+
+    if (!isFriend) {
+      return res.status(403).json({
+        success: false,
+        message: "Bạn phải kết bạn trước khi nhắn tin",
       });
     }
 
@@ -114,10 +140,7 @@ export async function getConversations(req, res) {
     const conversations = await Message.aggregate([
       {
         $match: {
-          $or: [
-            { sender: currentUserId },
-            { receiver: currentUserId },
-          ],
+          $or: [{ sender: currentUserId }, { receiver: currentUserId }],
         },
       },
       { $sort: { createdAt: -1 } },

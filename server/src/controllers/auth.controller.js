@@ -16,7 +16,6 @@ export async function registerSendOtp(req, res) {
     if (existing) {
       return res.status(409).json({ message: "Email đã tồn tại" });
     }
-
     await sendOtp(email, "register");
 
     return res.json({ message: "Mã OTP đã được gửi tới email của bạn" });

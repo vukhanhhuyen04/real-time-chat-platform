@@ -7,6 +7,7 @@ import authRoutes from "./src/routes/auth.routes.js";
 import messageRoutes from "./src/routes/message.route.js";
 import userRoutes from "./src/routes/users.routes.js";
 import setupSocket from "./src/socket.js";
+import contactRoutes from "./src/routes/ContactRoutes.js";
 
 dotenv.config();
 connectDB();
@@ -16,7 +17,9 @@ const server = http.createServer(app);
 
 app.use(
   cors({
-    origin: true,
+    origin: (origin, callback) => {
+      callback(null, true);
+    },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
@@ -28,6 +31,7 @@ app.use(express.json());
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/contacts", contactRoutes);
 
 app.get("/health", (req, res) => {
   res.json({ status: "OK", message: "Server is running" });

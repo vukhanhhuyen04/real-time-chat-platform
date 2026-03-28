@@ -12,6 +12,9 @@ class SocketService {
       auth: { token },
       path: "/socket.io",
       transports: ["websocket", "polling"],
+      reconnection: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
     });
   }
 
