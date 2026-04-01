@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import socketService from "../services/socket.service";
 import {
   searchUsers,
   sendFriendRequest,
   getReceivedRequests,
   acceptFriendRequest,
+  rejectFriendRequest,
 } from "../services/ContactService";
 
 const ZALO_GREEN = "#1a8a4a";
@@ -20,7 +22,7 @@ const avatarColor = (name = "") => {
   return colors[Math.abs(hash) % colors.length];
 };
 
-export default function Contacts({ onSwitchToContacts }) {
+export default function Contacts() {
   const [keyword, setKeyword] = useState("");
   const [users, setUsers] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -58,6 +60,7 @@ export default function Contacts({ onSwitchToContacts }) {
           user._id === receiverId ? { ...user, relation: "sent" } : user
         )
       );
+      socketService.emitFriendRequest(receiverId);
     } catch (error) {
       alert(error.response?.data?.message || "Gửi lời mời thất bại");
     }
@@ -77,8 +80,28 @@ export default function Contacts({ onSwitchToContacts }) {
     }
   };
 
+  const handleReject = async (requestId) => {
+    if (!window.confirm("Bạn có chắc chắn muốn từ chối lời mời này?")) return;
+    
+    try {
+      await rejectFriendRequest(requestId);
+      setRequests((prev) => prev.filter((item) => item._id !== requestId));
+      
+    } catch (error) {
+      alert(error.response?.data?.message || "Từ chối thất bại");
+    }
+  };
+
   useEffect(() => {
     loadRequests();
+
+    socketService.onFriendRequest(() => {
+      loadRequests();
+    });
+
+    return () => {
+      socketService.off("friend:request");
+    };
   }, []);
 
   return (
@@ -96,7 +119,11 @@ export default function Contacts({ onSwitchToContacts }) {
                 type="text"
                 placeholder="Nhập tên hoặc email"
                 value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
+                onChange={(e) => {
+                  const newValue = e.target.value;
+                  setKeyword(newValue); // Cập nhật state để hiển thị chữ
+                  handleSearch(newValue); // Gọi hàm tìm kiếm luôn
+                }}
                 onKeyDown={handleKeyDown}
                 className="flex-1 bg-transparent text-sm text-slate-700 placeholder-slate-400 outline-none"
             />
@@ -232,7 +259,10 @@ export default function Contacts({ onSwitchToContacts }) {
                   >
                     Chấp nhận
                   </button>
-                  <button className="text-xs text-slate-400 px-2 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 transition-colors">
+                  <button 
+                    onClick={() => handleReject(request._id)}
+                    className="text-xs text-slate-400 px-2 py-1.5 rounded-full bg-slate-100 hover:bg-red-100 hover:text-red-500 transition-colors"
+                  >
                     ✕
                   </button>
                 </div>

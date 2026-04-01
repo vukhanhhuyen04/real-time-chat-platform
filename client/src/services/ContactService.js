@@ -19,3 +19,7 @@ export const acceptFriendRequest = async (requestId) => {
 export const getFriends = async () => {
   return api.get("/contacts/friends");
 };
+
+export const rejectFriendRequest = (requestId) => {
+  return api.delete(`/contacts/request/${requestId}`);
+};

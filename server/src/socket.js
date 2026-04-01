@@ -96,6 +96,15 @@ function setupSocket(server) {
       }
     });
 
+    socket.on("friend:request", ({ receiverId }) => {
+        const receiverSocketId = onlineUsers.get(receiverId);
+        if (receiverSocketId) {
+          io.to(receiverSocketId).emit("friend:request", {
+            senderId: socket.userId,
+          });
+        }
+      });
+
     socket.on("message:read", async ({ messageIds, senderId }) => {
       try {
         await Message.updateMany(

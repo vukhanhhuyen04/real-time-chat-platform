@@ -206,7 +206,8 @@ function App() {
               onSwitchToContacts={() => setActiveTab("contacts")}
             />
           ) : (
-            <Contacts onSwitchToContacts={() => setActiveTab("contacts")} />
+            // <Contacts onSwitchToContacts={() => setActiveTab("contacts")} />
+            <Contacts/>
           )}
         </div>
       </div>

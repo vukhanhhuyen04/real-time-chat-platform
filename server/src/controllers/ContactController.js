@@ -224,3 +224,25 @@ export const getFriends = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+// Từ chối lời mời kết bạn (Xóa bản ghi lời mời)
+export const rejectFriendRequest = async (req, res) => {
+  try {
+    const userId = req.user.id; 
+    const { requestId } = req.params;
+
+    const deletedRequest = await FriendRequest.findOneAndDelete({
+      _id: requestId,
+      receiver: userId,
+      status: "pending"
+    });
+
+    if (!deletedRequest) {
+      return res.status(404).json({ message: "Không tìm thấy lời mời hoặc bạn không có quyền" });
+    }
+
+    res.status(200).json({ message: "Đã từ chối lời mời" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};

@@ -68,6 +68,13 @@ class SocketService {
   off(eventName) {
     this.socket?.off(eventName);
   }
-}
 
+  emitFriendRequest(receiverId) {
+    this.socket?.emit("friend:request", { receiverId });
+  }
+
+  onFriendRequest(callback) {
+    this.socket?.on("friend:request", callback);
+  }
+}
 export default new SocketService();
