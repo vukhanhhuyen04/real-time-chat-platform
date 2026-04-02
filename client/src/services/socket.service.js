@@ -76,5 +76,21 @@ class SocketService {
   onFriendRequest(callback) {
     this.socket?.on("friend:request", callback);
   }
+
+  emitFriendRequestRejected(senderId) {
+    this.socket?.emit("friend:rejected", { senderId });
+  }
+
+  emitFriendRequestAccepted(senderId) {
+    this.socket?.emit("friend:accepted", { senderId });
+  }
+
+  onFriendRequestRejected(callback) {
+    this.socket?.on("friend:rejected", callback);
+  }
+
+  onFriendRequestAccepted(callback) {
+    this.socket?.on("friend:accepted", callback);
+  }
 }
 export default new SocketService();

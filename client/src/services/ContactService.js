@@ -23,3 +23,7 @@ export const getFriends = async () => {
 export const rejectFriendRequest = (requestId) => {
   return api.delete(`/contacts/request/${requestId}`);
 };
+
+export const getSentRequests = async () => {
+  return api.get("/contacts/sent-requests");
+};

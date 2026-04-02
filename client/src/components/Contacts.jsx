@@ -6,6 +6,7 @@ import {
   getReceivedRequests,
   acceptFriendRequest,
   rejectFriendRequest,
+  getSentRequests,
 } from "../services/ContactService";
 
 const ZALO_GREEN = "#1a8a4a";
@@ -27,6 +28,7 @@ export default function Contacts() {
   const [users, setUsers] = useState([]);
   const [requests, setRequests] = useState([]);
   const [hasSearched, setHasSearched] = useState(false);
+  const [sentRequests, setSentRequests] = useState([]);
 
   const handleSearch = async () => {
     if (!keyword.trim()) return;
@@ -61,6 +63,7 @@ export default function Contacts() {
         )
       );
       socketService.emitFriendRequest(receiverId);
+      await loadSentRequests(); 
     } catch (error) {
       alert(error.response?.data?.message || "Gửi lời mời thất bại");
     }
@@ -75,28 +78,60 @@ export default function Contacts() {
           user._id === senderId ? { ...user, relation: "friend" } : user
         )
       );
+      // Notify người gửi
+      socketService.emitFriendRequestAccepted(senderId);
     } catch (error) {
       alert(error.response?.data?.message || "Chấp nhận thất bại");
     }
   };
 
-  const handleReject = async (requestId) => {
-    if (!window.confirm("Bạn có chắc chắn muốn từ chối lời mời này?")) return;
-    
+  const handleReject = async (requestId, senderId) => {
     try {
       await rejectFriendRequest(requestId);
       setRequests((prev) => prev.filter((item) => item._id !== requestId));
-      
+      socketService.emitFriendRequestRejected(senderId);
     } catch (error) {
       alert(error.response?.data?.message || "Từ chối thất bại");
     }
   };
 
+  const loadSentRequests = async () => {
+    try{
+      const res = await getSentRequests();
+      setSentRequests(res.data);
+    }catch (error){
+      console.error(error);
+    }
+  };
+
   useEffect(() => {
     loadRequests();
+    loadSentRequests();
 
     socketService.onFriendRequest(() => {
       loadRequests();
+    });
+
+    //nhận được thông báo bị từ chối -> xoá khỏi danh sách đã gửi
+    socketService.onFriendRequestRejected(() => {
+      loadSentRequests();
+
+      setUsers((prev) =>
+        prev.map((user) =>
+          user.relation === "sent" ? { ...user, relation: "none" } : user
+        )
+      );
+    });
+    
+    //lời mơi được chấp nhận -> cập nhật danh sách 
+    socketService.onFriendRequestAccepted(() => {
+      loadSentRequests();
+
+      setUsers((prev) =>
+        prev.map((user) =>
+          user.relation === "sent" ? { ...user, relation: "friend" } : user
+        )
+      );
     });
 
     return () => {
@@ -218,6 +253,44 @@ export default function Contacts() {
         {/* Divider */}
         <div className="border-t border-slate-100 my-3" />
 
+        {/* Lời mời kết bạn đã gửi*/}
+        <div className="mb-1">
+          <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide px-1 mb-1">
+            Lời mời đã gửi
+          </p>
+
+          {sentRequests.length === 0 ? (
+            <p className="text-sm text-slate-400 px-1 py-2">Chưa gửi lời mời nào</p>
+          ) : (
+            sentRequests.map((request) => (
+              <div
+                key={request._id}
+                className="flex items-center gap-3 px-2 py-3 rounded-2xl hover:bg-slate-50 transition-colors"
+              >
+                <div
+                  className="w-11 h-11 rounded-full flex items-center justify-center text-white font-semibold text-sm flex-shrink-0"
+                  style={{ background: avatarColor(request.receiver?.name) }}
+                >
+                  {request.receiver?.name?.charAt(0).toUpperCase()}
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-sm text-slate-800 truncate">
+                    {request.receiver?.name}
+                  </p>
+                  <p className="text-xs text-slate-400 truncate">
+                    {request.receiver?.email}
+                  </p>
+                </div>
+
+                <span className="text-xs text-slate-400 px-3 py-1.5 rounded-full bg-slate-100 flex-shrink-0">
+                  Chờ chấp nhận
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+
         {/* Lời mời kết bạn */}
         <div>
           <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide px-1 mb-1">
@@ -260,7 +333,7 @@ export default function Contacts() {
                     Chấp nhận
                   </button>
                   <button 
-                    onClick={() => handleReject(request._id)}
+                    onClick={() => handleReject(request._id, request.sender?._id)}
                     className="text-xs text-slate-400 px-2 py-1.5 rounded-full bg-slate-100 hover:bg-red-100 hover:text-red-500 transition-colors"
                   >
                     ✕

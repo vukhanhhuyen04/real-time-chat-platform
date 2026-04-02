@@ -246,3 +246,19 @@ export const rejectFriendRequest = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+//Lấy danh sách đã gửi nhưng chưa được chấp nhận 
+export const getSentRequests = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    const requests = await FriendRequest.find({
+      sender: userId,
+      status: "pending",
+    }).populate("receiver", "_id name email");
+
+    res.json(requests);
+  }catch(error){
+    res.status(500).json({message: error.message});
+  }
+};

@@ -103,7 +103,25 @@ function setupSocket(server) {
             senderId: socket.userId,
           });
         }
-      });
+    });
+
+    socket.on("friend:rejected", ({ senderId }) => {
+      const senderSocketId = onlineUsers.get(senderId);
+      if (senderSocketId) {
+        io.to(senderSocketId).emit("friend:rejected", {
+          rejectedBy: socket.userId,
+        });
+      }
+    });
+
+    socket.on("friend:accepted", ({ senderId }) => {
+      const senderSocketId = onlineUsers.get(senderId);
+      if (senderSocketId) {
+        io.to(senderSocketId).emit("friend:accepted", {
+          acceptedBy: socket.userId,
+        });
+      }
+    });
 
     socket.on("message:read", async ({ messageIds, senderId }) => {
       try {
