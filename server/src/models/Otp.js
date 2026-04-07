@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
-const otpSchema = new mongoose.Schema({
+const otpSchema = new mongoose.Schema(
+  {
   email: {
     type: String,
     required: true,
@@ -26,6 +27,8 @@ const otpSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
-});
+},
+{ timestamps: true }
+);
 
-export default mongoose.model("Otp", otpSchema);
+export default mongoose.model("Otp", otpSchema); 

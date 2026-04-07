@@ -141,7 +141,7 @@ const EyeIcon = ({ open }) =>
   );
 
 // ── Main component ──
-export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
+export default function AuthPage({ onAuthSuccess }) {
   const [tab, setTab] = useState("login");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -157,6 +157,15 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
   const [loginForm, setLoginForm] = useState({ email: "", password: "", remember: false });
   const [registerForm, setRegisterForm] = useState({ firstName: "", lastName: "", email: "", password: "", confirmPassword: "" });
   const [forgotForm, setForgotForm] = useState({ email: "" });
+  
+  //stage cho otp quên mật khẩu
+  const [forgotStep, setForgotStep] = useState("email");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [forgotNewPassword, setForgotNewPassword] = useState("");
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState("");
+  const [showForgotPwd, setShowForgotPwd] = useState(false);
+  const [showForgotConfirmPwd, setShowForgotConfirmPwd] = useState(false);
+  const [forgotOtpVerified, setForgotOtpVerified] = useState(false);
 
   useEffect(() => {
     if (!error) return;
@@ -186,9 +195,16 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
     setSuccessMsg("");
     setShowPwd(false);
     setShowConfirmPwd(false);
+    setForgotStep("email");
+    setForgotOtp("");
+    setForgotNewPassword("");
+    setForgotConfirmPassword("");
+    setShowForgotPwd(false);
+    setShowForgotConfirmPwd(false);
+    setForgotOtpVerified(false);
   };
 
-  // ── Login (giữ nguyên) ──
+  // ── Login ──
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
@@ -277,37 +293,135 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
     }
   };
 
-  // ── Forgot password (giữ nguyên) ──
+  // ── Forgot password ──
   const handleForgotPassword = async (e) => {
     e.preventDefault();
     setError("");
     setSuccessMsg("");
+
     if (!forgotForm.email) {
       setError("Vui lòng nhập email để khôi phục mật khẩu.");
       return;
     }
+
     setIsLoading(true);
     try {
-      if (onForgotPassword) {
-        await onForgotPassword({ email: forgotForm.email });
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 800));
-      }
-      setSuccessMsg("Nếu email tồn tại, hướng dẫn khôi phục mật khẩu đã được gửi.");
-      setForgotForm({ email: "" });
+      await authAPI.forgotPasswordSendOtp(forgotForm.email);
+      setSuccessMsg("Mã OTP đã được gửi tới email của bạn.");
+      setForgotStep("otp");
     } catch (err) {
-      setError(err?.response?.data?.message || "Không thể gửi yêu cầu khôi phục mật khẩu.");
+      setError(err?.response?.data?.message || "Không thể gửi OTP.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyForgotOtp = async (e) => {
+    e.preventDefault();
+    setError("");
+    setSuccessMsg("");
+
+    if (!forgotForm.email || !forgotOtp) {
+      setError("Vui lòng nhập email và mã OTP.");
+      return;
+    }
+
+    if (forgotOtp.length !== 6) {
+      setError("Vui lòng nhập mã OTP 6 chữ số.");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await authAPI.verifyForgotOtp(forgotForm.email, forgotOtp);
+      setSuccessMsg("Xác minh OTP thành công.");
+      setForgotOtpVerified(true);
+      setForgotStep("newPassword");
+    } catch (err) {
+      setError(err?.response?.data?.message || "OTP không hợp lệ hoặc đã hết hạn.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setError("");
+    setSuccessMsg("");
+
+    if (!forgotOtpVerified) {
+      setError("Bạn cần xác minh OTP trước.");
+      return;
+    }
+
+    if (!forgotForm.email || !forgotNewPassword || !forgotConfirmPassword) {
+      setError("Vui lòng nhập đầy đủ thông tin.");
+      return;
+    }
+
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setError("Mật khẩu xác nhận không khớp.");
+      return;
+    }
+
+    if (forgotNewPassword.length < 8) {
+      setError("Mật khẩu mới phải có ít nhất 8 ký tự.");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await authAPI.resetPasswordAfterVerifiedOtp(
+        forgotForm.email,
+        forgotNewPassword,
+        forgotConfirmPassword
+      );
+
+      setSuccessMsg("Đặt lại mật khẩu thành công. Hãy đăng nhập lại.");
+      setForgotForm({ email: "" });
+      setForgotOtp("");
+      setForgotNewPassword("");
+      setForgotConfirmPassword("");
+      setForgotOtpVerified(false);
+      setForgotStep("email");
+      setTab("login");
+    } catch (err) {
+      setError(err?.response?.data?.message || "Không thể đặt lại mật khẩu.");
     } finally {
       setIsLoading(false);
     }
   };
 
   const leftContent = {
-    login:    { title: "Chào mừng trở lại!", sub: "Đăng nhập để tiếp tục trò chuyện cùng bạn bè và đồng nghiệp." },
-    register: registerStep === "otp"
-      ? { title: "Xác nhận email", sub: `Nhập mã 6 chữ số đã gửi tới ${registerForm.email}` }
-      : { title: "Tạo tài khoản mới", sub: "Đăng ký miễn phí và bắt đầu kết nối ngay hôm nay." },
-    forgot:   { title: "Quên mật khẩu?", sub: "Nhập email đã đăng ký, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu cho bạn." },
+    login: {
+      title: "Chào mừng trở lại!",
+      sub: "Đăng nhập để tiếp tục trò chuyện cùng bạn bè và đồng nghiệp.",
+    },
+    register:
+      registerStep === "otp"
+        ? {
+            title: "Xác nhận email",
+            sub: `Nhập mã 6 chữ số đã gửi tới ${registerForm.email}`,
+          }
+        : {
+            title: "Tạo tài khoản mới",
+            sub: "Đăng ký miễn phí và bắt đầu kết nối ngay hôm nay.",
+          },
+    forgot:
+      forgotStep === "otp"
+        ? {
+            title: "Xác minh OTP",
+            sub: `Nhập mã 6 chữ số đã gửi tới ${forgotForm.email}`,
+          }
+        : forgotStep === "newPassword"
+        ? {
+            title: "Đặt mật khẩu mới",
+            sub: "Nhập mật khẩu mới để hoàn tất khôi phục tài khoản.",
+          }
+        : {
+            title: "Quên mật khẩu?",
+            sub: "Nhập email đã đăng ký, chúng tôi sẽ gửi mã OTP để xác minh.",
+          },
   };
 
   const dotIndex = tab === "login" ? 0 : tab === "register" ? 1 : 2;
@@ -487,19 +601,115 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
           )}
 
           {/* ── FORGOT PASSWORD ── */}
-          {tab === "forgot" && (
+          {tab === "forgot" && forgotStep === "email" && (
             <form onSubmit={handleForgotPassword} className="auth-form">
               <FormField label="Email khôi phục">
-                <FormInput type="email" placeholder="example@email.com" value={forgotForm.email}
-                  onChange={(e) => setForgotForm({ email: e.target.value })} />
+                <FormInput
+                  type="email"
+                  placeholder="example@email.com"
+                  value={forgotForm.email}
+                  onChange={(e) => setForgotForm({ email: e.target.value })}
+                />
               </FormField>
 
-              <SubmitBtn loading={isLoading}>Gửi liên kết đặt lại</SubmitBtn>
+              <SubmitBtn loading={isLoading}>Gửi OTP</SubmitBtn>
 
               <div className="auth-bottom-text">
                 Nhớ lại mật khẩu?{" "}
-                <button type="button" onClick={() => switchTab("login")} className="auth-switch-btn">Quay lại đăng nhập</button>
+                <button type="button" onClick={() => switchTab("login")} className="auth-switch-btn">
+                  Quay lại đăng nhập
+                </button>
               </div>
+            </form>
+          )}
+
+          {tab === "forgot" && forgotStep === "otp" && (
+            <form onSubmit={handleVerifyForgotOtp} className="auth-form">
+              <FormField label="Email">
+                <input
+                  className="auth-input"
+                  type="email"
+                  value={forgotForm.email}
+                  readOnly
+                  style={{
+                    background: "#f8fafc",
+                    color: "#64748b",
+                    cursor: "not-allowed",
+                  }}
+                />
+              </FormField>
+
+              <FormField label="Mã OTP">
+                <input
+                  className="auth-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={forgotOtp}
+                  onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  style={{ letterSpacing: "8px", fontSize: "20px", textAlign: "center" }}
+                />
+              </FormField>
+
+              <div className="auth-login-actions">
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={() => {
+                    setForgotStep("email");
+                    setForgotOtp("");
+                    setError("");
+                    setSuccessMsg("");
+                  }}
+                >
+                  ← Quay lại
+                </button>
+              </div>
+
+              <SubmitBtn loading={isLoading}>Xác minh OTP</SubmitBtn>
+            </form>
+          )}
+
+          {tab === "forgot" && forgotStep === "newPassword" && (
+            <form onSubmit={handleResetPassword} className="auth-form">
+              <FormField label="Mật khẩu mới">
+                <PasswordInput
+                  placeholder="Ít nhất 8 ký tự"
+                  value={forgotNewPassword}
+                  show={showForgotPwd}
+                  onToggle={() => setShowForgotPwd(!showForgotPwd)}
+                  onChange={(e) => setForgotNewPassword(e.target.value)}
+                />
+              </FormField>
+
+              <FormField label="Xác nhận mật khẩu mới">
+                <PasswordInput
+                  placeholder="••••••••"
+                  value={forgotConfirmPassword}
+                  show={showForgotConfirmPwd}
+                  onToggle={() => setShowForgotConfirmPwd(!showForgotConfirmPwd)}
+                  onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                />
+              </FormField>
+
+              <div className="auth-login-actions">
+                <button
+                  type="button"
+                  className="auth-link-btn"
+                  onClick={() => {
+                    setForgotStep("otp");
+                    setForgotNewPassword("");
+                    setForgotConfirmPassword("");
+                    setError("");
+                    setSuccessMsg("");
+                  }}
+                >
+                  ← Quay lại
+                </button>
+              </div>
+
+              <SubmitBtn loading={isLoading}>Đổi mật khẩu</SubmitBtn>
             </form>
           )}
         </div>
@@ -508,12 +718,12 @@ export default function AuthPage({ onAuthSuccess, onForgotPassword }) {
   );
 }
 
-// ── Sub-components (giữ nguyên từ file gốc) ──
+// ── Sub-components ──
 
 function FormField({ label, children, style = {} }) {
   return (
     <div className="auth-field" style={style}>
-      <label className="auth-label">{label}</label>
+      <div className="auth-label">{label}</div>
       {children}
     </div>
   );

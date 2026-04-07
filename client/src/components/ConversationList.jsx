@@ -1,19 +1,8 @@
 import React, { useState, useEffect } from "react";
-// import axios from "axios";
 import { messageAPI } from "../services/api.services";
 import { getFriends } from "../services/ContactService";
-
-const avatarColor = (name = "") => {
-  const colors = [
-    "#1a73e8", "#e53935", "#43a047", "#fb8c00",
-    "#8e24aa", "#00897b", "#d81b60", "#3949ab",
-  ];
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return colors[Math.abs(hash) % colors.length];
-};
+import UserAvatar from "./UserAvatar";
+import socketService from "../services/socket.service";
 
 const ConversationList = ({
   currentUser,
@@ -33,10 +22,105 @@ const ConversationList = ({
     loadFriends();
   }, []);
 
+  useEffect(() => {
+    socketService.onMessageReceive((data) => {
+      const message = data.message;
+      const sender =
+        typeof message.sender === "object" ? message.sender : null;
+      const senderId = sender?._id || message.sender;
+
+      setConversations((prev) => {
+        const existingIndex = prev.findIndex((c) => c.user._id === senderId);
+
+        if (existingIndex !== -1) {
+          const updated = [...prev];
+          const existing = updated[existingIndex];
+
+          const isActiveChat = selectedUser?._id === senderId;
+
+          updated[existingIndex] = {
+            ...existing,
+            lastMessage: message,
+            unreadCount: isActiveChat
+              ? 0
+              : (existing.unreadCount || 0) + 1,
+          };
+
+          const moved = updated.splice(existingIndex, 1)[0];
+          return [moved, ...updated];
+        }
+
+        if (!sender) return prev;
+
+        return [
+          {
+            user: {
+              _id: sender._id,
+              name: sender.name,
+              email: sender.email,
+            },
+            lastMessage: message,
+            unreadCount: selectedUser?._id === senderId ? 0 : 1,
+          },
+          ...prev,
+        ];
+      });
+    });
+
+    socketService.onMessageSent((data) => {
+      const message = data.message;
+      const receiver =
+        typeof message.receiver === "object" ? message.receiver : null;
+      const receiverId = receiver?._id || message.receiver;
+
+      setConversations((prev) => {
+        const existingIndex = prev.findIndex((c) => c.user._id === receiverId);
+
+        if (existingIndex !== -1) {
+          const updated = [...prev];
+          const existing = updated[existingIndex];
+
+          updated[existingIndex] = {
+            ...existing,
+            lastMessage: message,
+          };
+
+          const moved = updated.splice(existingIndex, 1)[0];
+          return [moved, ...updated];
+        }
+
+        if (!receiver) return prev;
+
+        return [
+          {
+            user: {
+              _id: receiver._id,
+              name: receiver.name,
+              email: receiver.email,
+            },
+            lastMessage: message,
+            unreadCount: 0,
+          },
+          ...prev,
+        ];
+      });
+    });
+
+    return () => {
+      socketService.off("message:receive");
+      socketService.off("message:sent");
+    };
+  }, [selectedUser]);
+
   const loadConversations = async () => {
     try {
       const data = await messageAPI.getConversations();
-      setConversations(data?.conversations || []);
+      const sorted = [...(data?.conversations || [])].sort(
+        (a, b) =>
+          new Date(b.lastMessage?.createdAt || 0) -
+          new Date(a.lastMessage?.createdAt || 0)
+      );
+      setConversations(sorted);
     } catch (error) {
       console.error("Load conversations error:", error);
       setConversations([]);
@@ -96,7 +180,6 @@ const ConversationList = ({
           </h1>
 
           <div className="flex items-center gap-1">
-            {/* Icon tìm kiếm */}
             <button
               onClick={() => {
                 setShowSearch(!showSearch);
@@ -105,30 +188,38 @@ const ConversationList = ({
               className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-slate-100 transition-colors"
               title="Tìm kiếm / Chat mới"
             >
-              <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              <svg
+                className="w-5 h-5 text-slate-500"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                />
               </svg>
             </button>
 
-            {/* Icon gửi lời mời kết bạn */}
-            {/* <button
-              onClick={onSwitchToContacts}
-              title="Gửi lời mời kết bạn"
-              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-slate-100 transition-colors"
-            >
-              <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-              </svg>
-            </button> */}
-
-            {/* Icon tạo nhóm (chưa có backend) */}
             <button
               title="Tạo nhóm (coming soon)"
               disabled
               className="w-9 h-9 rounded-full flex items-center justify-center opacity-40 cursor-not-allowed"
             >
-              <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+              <svg
+                className="w-5 h-5 text-slate-500"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
+                />
               </svg>
             </button>
           </div>
@@ -199,12 +290,7 @@ const ConversationList = ({
                   }}
                   className="flex items-center gap-3 px-3 py-3 hover:bg-blue-50 cursor-pointer transition-colors"
                 >
-                  <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold text-sm"
-                    style={{ background: avatarColor(user.name) }}
-                  >
-                    {user.name?.charAt(0).toUpperCase()}
-                  </div>
+                  <UserAvatar user={user} size={40} />
 
                   <div className="min-w-0">
                     <p className="font-medium text-slate-800 text-sm truncate">
@@ -217,52 +303,6 @@ const ConversationList = ({
                 </div>
               ))
             )}
-          </div>
-        </div>
-      )}
-
-      {conversations.length > 0 && (
-        <div className="px-4 mb-3 flex-shrink-0">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">
-            Yêu thích
-          </p>
-
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {conversations.slice(0, 5).map((conv) => {
-              const isOnline = onlineUserIds.includes(conv.user._id);
-
-              return (
-                <button
-                  key={conv.user._id}
-                  onClick={() =>
-                    onSelectUser({
-                      _id: conv.user._id,
-                      name: conv.user.name,
-                      email: conv.user.email,
-                    })
-                  }
-                  title={conv.user.name}
-                  className="flex-shrink-0 relative"
-                >
-                  <div
-                    className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-sm font-semibold border-2 transition-all ${
-                      selectedUser?._id === conv.user._id
-                        ? "border-blue-500 scale-105"
-                        : "border-transparent"
-                    }`}
-                    style={{ background: avatarColor(conv.user.name) }}
-                  >
-                    {conv.user.name?.charAt(0).toUpperCase()}
-                  </div>
-
-                  <span
-                    className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${
-                      isOnline ? "bg-emerald-400" : "bg-slate-300"
-                    }`}
-                  />
-                </button>
-              );
-            })}
           </div>
         </div>
       )}
@@ -302,13 +342,21 @@ const ConversationList = ({
             return (
               <div
                 key={conv.user._id}
-                onClick={() =>
+                onClick={() => {
                   onSelectUser({
                     _id: conv.user._id,
                     name: conv.user.name,
                     email: conv.user.email,
-                  })
-                }
+                  });
+
+                  setConversations((prev) =>
+                    prev.map((item) =>
+                      item.user._id === conv.user._id
+                        ? { ...item, unreadCount: 0 }
+                        : item
+                    )
+                  );
+                }}
                 className={`flex items-center gap-3 px-3 py-3 rounded-2xl cursor-pointer transition-all mb-1 border ${
                   isActive
                     ? "bg-blue-50 border-blue-100"
@@ -316,12 +364,7 @@ const ConversationList = ({
                 }`}
               >
                 <div className="relative flex-shrink-0">
-                  <div
-                    className="w-12 h-12 rounded-full flex items-center justify-center text-white font-semibold text-sm"
-                    style={{ background: avatarColor(conv.user.name) }}
-                  >
-                    {conv.user.name?.charAt(0).toUpperCase()}
-                  </div>
+                  <UserAvatar user={conv.user} size={48} />
 
                   <span
                     className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${
@@ -366,4 +409,4 @@ const ConversationList = ({
   );
 };
 
-export default ConversationList;
+export default ConversationList; 

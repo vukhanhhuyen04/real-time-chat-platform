@@ -90,6 +90,39 @@ export const authAPI = {
     return response.data;
   },
 
+  //Bước 1 quên mật khẩu: kiểm tra email và otp
+  forgotPasswordSendOtp: async (email) => {
+    const response = await api.post("/auth/forgot-password/send-otp", { email });
+    return response.data;
+  },
+  
+  verifyForgotOtp: async (email, otp) => {
+    const response = await api.post("/auth/forgot-password/verify-otp", {
+      email,
+      otp,
+    });
+    return response.data;
+  },
+
+  resetPasswordAfterVerifiedOtp: async (email, newPassword, confirmPassword) => {
+    const response = await api.post("/auth/forgot-password/reset-after-verified", {
+      email,
+      newPassword,
+      confirmPassword,
+    });
+    return response.data;
+  },
+  //Bước 2 quên mật khẩu: đặt lại mật khẩu
+  resetPassword: async (email, otp, newPassword, confirmPassword) => {
+    const response = await api.post("/auth/forgot-password/reset", {
+      email,
+      otp,
+      newPassword,
+      confirmPassword,
+    });
+    return response.data;
+  },
+
   getCurrentUser: async () => {
     const response = await api.get("/auth/me");
     return response.data;

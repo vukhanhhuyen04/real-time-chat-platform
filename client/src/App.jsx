@@ -5,6 +5,7 @@ import ConversationList from "./components/ConversationList";
 import AuthPage from "./components/Authpage";
 import { authAPI } from "./services/api.services";
 import Contacts from "./components/Contacts";
+import UserAvatar from "./components/UserAvatar";
 
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -88,23 +89,7 @@ function App() {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {/* Avatar */}
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, #1a7a40, #3dbd6b)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#fff",
-                fontWeight: 700,
-                fontSize: 14,
-                flexShrink: 0,
-              }}
-            >
-              {currentUser.name?.charAt(0).toUpperCase()}
-            </div>
+            <UserAvatar user={currentUser} size={36} />
             <div>
               <p style={{ fontSize: 13, fontWeight: 600, color: "#1a3d28", margin: 0 }}>
                 {currentUser.name}

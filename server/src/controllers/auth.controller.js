@@ -1,8 +1,7 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
-import { sendOtp, verifyOtp, clearOtp } from "../services/otp.service.js";
-
+import { sendOtp, verifyOtp, clearOtp, checkVerified } from "../services/otp.service.js";
 // ─── Bước 1 đăng ký: kiểm tra email chưa tồn tại rồi gửi OTP ───────────────
 export async function registerSendOtp(req, res) {
   try {
@@ -70,7 +69,98 @@ export async function registerVerifyOtp(req, res) {
   }
 }
 
-// ─── Login (giữ nguyên) ──────────────────────────────────────────────────────
+//Quên mật khẩu
+export async function forgotPasswordSendOtp(req, res) {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({ message: "Vui lòng nhập email" });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user) {
+      return res.status(404).json({ message: "Email chưa được đăng ký" });
+    }
+
+    await sendOtp(email, "forgot_password");
+
+    return res.json({ message: "Mã OTP đặt lại mật khẩu đã được gửi tới email của bạn" });
+  } catch (error) {
+    console.log("FORGOT PASSWORD SEND OTP ERROR:", error);
+    return res.status(500).json({ message: "Không thể gửi OTP, thử lại sau" });
+  }
+}
+//verifyotp
+export async function verifyForgotOtp(req, res) {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !otp) {
+      return res.status(400).json({ message: "Vui lòng nhập email và mã OTP" });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user) {
+      return res.status(404).json({ message: "Email chưa được đăng ký" });
+    }
+
+    const result = await verifyOtp(email, otp, "forgot_password");
+    if (!result.ok) {
+      return res.status(400).json({ message: result.message });
+    }
+
+    return res.json({
+      message: "Xác minh OTP thành công",
+    });
+  } catch (error) {
+    console.log("VERIFY FORGOT OTP ERROR:", error);
+    return res.status(500).json({ message: "Không thể xác minh OTP" });
+  }
+}
+//Đặt lại mk sai verify
+export async function resetPasswordAfterVerifiedOtp(req, res) {
+  try {
+    const { email, newPassword, confirmPassword } = req.body;
+
+    if (!email || !newPassword || !confirmPassword) {
+      return res.status(400).json({ message: "Vui lòng nhập đủ thông tin" });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ message: "Mật khẩu xác nhận không khớp" });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({ message: "Mật khẩu mới phải có ít nhất 8 ký tự" });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user) {
+      return res.status(404).json({ message: "Email chưa được đăng ký" });
+    }
+
+    const isVerified = await checkVerified(email, "forgot_password");
+    if (!isVerified) {
+      return res.status(400).json({ message: "Bạn cần xác minh OTP trước" });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    user.passwordHash = passwordHash;
+    await user.save();
+
+    await clearOtp(email, "forgot_password");
+
+    return res.json({
+      message: "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.",
+    });
+  } catch (error) {
+    console.log("RESET PASSWORD AFTER VERIFIED OTP ERROR:", error);
+    return res.status(500).json({ message: "Không thể đặt lại mật khẩu" });
+  }
+}
+
+// ─── Login──────────────────────────────────────────────────────
 export async function login(req, res) {
   try {
     const { email, password } = req.body;
