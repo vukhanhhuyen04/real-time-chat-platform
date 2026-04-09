@@ -3,14 +3,14 @@ import socketService from "../services/socket.service";
 import { messageAPI } from "../services/api.services";
 import UserAvatar from "./UserAvatar";
 import EmojiPicker from "emoji-picker-react";
-
+import ChatInfo from "./ChatInfo";
 
 const UI = {
   pageBg: "#f2f2f2",
   panelBg: "#ffffff",
-  softBg: "#f5fbf3",
+  softBg: "#eff6ff",
   softBg2: "#f0fbf3",
-  border: "#d4edda",
+  border: "#dbeafe",
   borderSoft: "#e8f5e2",
   title: "#1a3d28",
   text: "#315a42",
@@ -22,8 +22,6 @@ const UI = {
   greenLime: "#96d400",
   online: "#5dc77a",
 };
-
-const getInitial = (name = "") => name?.trim()?.charAt(0)?.toUpperCase() || "?";
 
 const formatTime = (timestamp) => {
   const date = new Date(timestamp);
@@ -65,7 +63,7 @@ const OnlineDot = ({ online = true }) => (
   />
 );
 
-const HeaderIconButton = ({ title, active = false, onClick, children }) => (
+const HeaderIconButton = ({ title, onClick, children }) => (
   <button
     type="button"
     title={title}
@@ -82,11 +80,12 @@ const HeaderIconButton = ({ title, active = false, onClick, children }) => (
       alignItems: "center",
       justifyContent: "center",
       cursor: "pointer",
+      flexShrink: 0,
     }}
     onMouseEnter={(e) => {
-      e.currentTarget.style.background = "#f5fbf3";
-      e.currentTarget.style.color = UI.green;
-      e.currentTarget.style.border = "1.5px solid #bfe8c8";
+      e.currentTarget.style.background = "#eff6ff";
+      e.currentTarget.style.color = "#2563eb";
+      e.currentTarget.style.border = "1.5px solid #dbeafe";
     }}
     onMouseLeave={(e) => {
       e.currentTarget.style.background = "transparent";
@@ -148,7 +147,6 @@ const TypingIndicator = () => (
 
 const ReadStatus = ({ status }) => {
   const isRead = status === "read";
-
   const color = isRead ? "#3dbd6b" : "#8ab898";
 
   return (
@@ -169,28 +167,36 @@ const EmptyChatIcon = () => (
   </svg>
 );
 
-const ChatWindow = ({ selectedUser, currentUser }) => {
+const ChatWindow = ({
+  selectedUser,
+  currentUser,
+  isMobile = false,
+  isTablet = false,
+  onBack,
+}) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
+  const [showMobileInfo, setShowMobileInfo] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const inputRef = useRef(null);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const emojiPickerRef = useRef(null);
 
   useEffect(() => {
     if (!selectedUser) return;
     loadChatHistory();
     inputRef.current?.focus();
+    setShowMobileInfo(false);
   }, [selectedUser]);
 
   useEffect(() => {
     if (!selectedUser) return;
-    //sửa double tin nhắn
+
     socketService.onMessageReceive((data) => {
       const senderId =
         typeof data.message.sender === "object"
@@ -255,7 +261,6 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  //emoji
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (
@@ -394,18 +399,12 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
     );
   }
 
-  return (
-    
-    <div
-      className="flex-1 flex h-full overflow-hidden"
-      style={{ background: UI.pageBg }}
-    >
-      {/* Main chat area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
+  if (isMobile && showMobileInfo && selectedUser) {
+    return (
+      <div className="flex flex-col h-full" style={{ background: "#fff" }}>
         <div
           style={{
-            padding: "14px 18px",
+            padding: "12px 10px",
             background: "#fff",
             borderBottom: `1.5px solid ${UI.borderSoft}`,
             display: "flex",
@@ -414,6 +413,86 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
             flexShrink: 0,
           }}
         >
+          <button
+            type="button"
+            onClick={() => setShowMobileInfo(false)}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: "50%",
+              border: "1px solid #dbeafe",
+              background: "#eff6ff",
+              color: "#2563eb",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+            title="Quay lại"
+          >
+            ←
+          </button>
+
+          <h2
+            style={{
+              fontWeight: 700,
+              fontSize: 16,
+              color: UI.title,
+              margin: 0,
+            }}
+          >
+            Thông tin hội thoại
+          </h2>
+        </div>
+
+        <div style={{ flex: 1, overflowY: "auto", background: "#fff" }}>
+          <ChatInfo selectedUser={selectedUser} UI={UI} isMobile />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex-1 flex h-full overflow-hidden"
+      style={{ background: UI.pageBg }}
+    >
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <div
+          style={{
+            padding: isMobile ? "12px 10px" : "14px 18px",
+            background: "#fff",
+            borderBottom: `1.5px solid ${UI.borderSoft}`,
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            flexShrink: 0,
+          }}
+        >
+          {isMobile && (
+            <button
+              type="button"
+              onClick={onBack}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: "50%",
+                border: "1px solid #dbeafe",
+                background: "#eff6ff",
+                color: "#2563eb",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+              title="Quay lại"
+            >
+              ←
+            </button>
+          )}
+
           <div style={{ position: "relative" }}>
             <UserAvatar user={selectedUser} size={42} />
             <OnlineDot online />
@@ -469,20 +548,28 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
               </svg>
             </HeaderIconButton>
 
-            <HeaderIconButton title="Tìm kiếm">
-              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.8}
-                  d="M21 21l-4.35-4.35m1.85-4.65a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"
-                />
-              </svg>
-            </HeaderIconButton>
+            {!isMobile && !isTablet && (
+              <HeaderIconButton title="Tìm kiếm">
+                <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1.8}
+                    d="M21 21l-4.35-4.35m1.85-4.65a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"
+                  />
+                </svg>
+              </HeaderIconButton>
+            )}
 
             <HeaderIconButton
-              title={showInfo ? "Ẩn thông tin" : "Xem thông tin"}
-              onClick={() => setShowInfo(!showInfo)}
+              title={isMobile ? "Xem thông tin" : showInfo ? "Ẩn thông tin" : "Xem thông tin"}
+              onClick={() => {
+                if (isMobile) {
+                  setShowMobileInfo(true);
+                } else {
+                  setShowInfo(!showInfo);
+                }
+              }}
             >
               <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -496,10 +583,12 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
           </div>
         </div>
 
-        {/* Messages */}
         <div
           className="flex-1 overflow-y-auto"
-          style={{ padding: "16px 18px", background: UI.pageBg }}
+          style={{
+            padding: isMobile ? "12px 10px" : "16px 18px",
+            background: UI.pageBg,
+          }}
         >
           {loading ? (
             <div className="flex items-center justify-center h-full">
@@ -568,7 +657,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
                     )}
 
                     <div
-                      className={`max-w-sm lg:max-w-md flex flex-col ${
+                      className={`max-w-[78%] sm:max-w-sm lg:max-w-md flex flex-col ${
                         isSent ? "items-end" : "items-start"
                       }`}
                     >
@@ -637,10 +726,9 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
           )}
         </div>
 
-        {/* Composer */}
         <div
           style={{
-            padding: "12px 14px",
+            padding: isMobile ? "10px" : "12px 14px",
             borderTop: `1.5px solid ${UI.borderSoft}`,
             background: "#fff",
             flexShrink: 0,
@@ -788,11 +876,10 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
         </div>
       </div>
 
-      {/* Info panel */}
-      {showInfo && selectedUser && (
+      {showInfo && selectedUser && !isMobile && (
         <div
           style={{
-            width: 300,
+            width: isTablet ? 240 : 300,
             background: "#fff",
             borderLeft: `1.5px solid ${UI.borderSoft}`,
             display: "flex",
@@ -801,217 +888,7 @@ const ChatWindow = ({ selectedUser, currentUser }) => {
             overflowY: "auto",
           }}
         >
-          <div
-            style={{
-              padding: "26px 22px 18px",
-              borderBottom: `1px solid ${UI.borderSoft}`,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ position: "relative", marginBottom: 12 }}>
-              <UserAvatar user={selectedUser} size={86} />
-            </div>
-
-            <h3
-              style={{
-                fontWeight: 700,
-                fontSize: 16,
-                color: UI.title,
-                margin: 0,
-              }}
-            >
-              {selectedUser.name}
-            </h3>
-            <p
-              style={{
-                fontSize: 13,
-                color: UI.textMuted,
-                margin: "6px 0 0",
-                textAlign: "center",
-                wordBreak: "break-word",
-              }}
-            >
-              {selectedUser.email}
-            </p>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-                marginTop: 10,
-                color: UI.textSoft,
-                fontSize: 13,
-              }}
-            >
-            </div>
-
-            <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
-              {[
-                {
-                  title: "Gọi thoại",
-                  icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z",
-                },
-                {
-                  title: "Gọi video",
-                  icon: "M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z",
-                },
-                {
-                  title: "Email",
-                  icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
-                },
-              ].map((btn) => (
-                <button
-                  key={btn.title}
-                  title={btn.title}
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: "50%",
-                    border: `1.5px solid ${UI.border}`,
-                    background: UI.softBg,
-                    color: UI.textSoft,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                  }}
-                >
-                  <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.8}
-                      d={btn.icon}
-                    />
-                  </svg>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ padding: "16px 18px 20px" }}>
-            <div
-              style={{
-                display: "flex",
-                gap: 18,
-                borderBottom: `1px solid ${UI.borderSoft}`,
-                marginBottom: 14,
-              }}
-            >
-              {["File đính kèm", "Hình ảnh"].map((tab, i) => (
-                <button
-                  key={tab}
-                  style={{
-                    paddingBottom: 10,
-                    background: "none",
-                    border: "none",
-                    borderBottom: i === 0 ? "2px solid #000" : "2px solid transparent",
-                    color: "#000",
-                    fontSize: 14,
-                    fontWeight: i === 0 ? 700 : 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {[
-                {
-                  name: "Tài liệu dự án.pdf",
-                  icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
-                  color: "#e06868",
-                  bg: "#fff1f1",
-                },
-                {
-                  name: "Báo cáo tháng 3.docx",
-                  icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
-                  color: UI.greenDark,
-                  bg: "#eef9ef",
-                },
-                {
-                  name: "Demo video.mp4",
-                  icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
-                  color: UI.green,
-                  bg: "#effbf2",
-                },
-              ].map((file) => (
-                <div
-                  key={file.name}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "8px 6px",
-                    borderRadius: 12,
-                    cursor: "pointer",
-                    transition: "background 0.15s",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "#f5fbf3";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = "transparent";
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 12,
-                      background: file.bg,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <svg style={{ width: 18, height: 18, color: file.color }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.8}
-                        d={file.icon}
-                      />
-                    </svg>
-                  </div>
-                  <span
-                    style={{
-                      fontSize: 14,
-                      color: UI.text,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {file.name}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <button
-              style={{
-                width: "100%",
-                marginTop: 16,
-                height: 44,
-                borderRadius: 14,
-                border: "1.5px solid #bfe8c8",
-                background: "linear-gradient(135deg, #f0fbf3 0%, #f5fde8 100%)",
-                color: UI.greenDark,
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              Xem tất cả
-            </button>
-          </div>
+          <ChatInfo selectedUser={selectedUser} UI={UI} />
         </div>
       )}
     </div>

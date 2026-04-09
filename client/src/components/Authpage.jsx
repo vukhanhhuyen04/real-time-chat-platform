@@ -204,6 +204,16 @@ export default function AuthPage({ onAuthSuccess }) {
     setForgotOtpVerified(false);
   };
 
+  //--Mật khẩu phải khó--
+  const passwordChecks = {
+    minLength: registerForm.password.length >= 8,
+    hasUpper: /[A-Z]/.test(registerForm.password),
+    hasLower: /[a-z]/.test(registerForm.password),
+    hasNumber: /\d/.test(registerForm.password),
+    hasSpecial: /[^A-Za-z\d]/.test(registerForm.password),
+  };
+
+  const isStrongPassword = Object.values(passwordChecks).every(Boolean);
   // ── Login ──
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -531,9 +541,38 @@ export default function AuthPage({ onAuthSuccess }) {
               </FormField>
 
               <FormField label="Mật khẩu">
-                <PasswordInput placeholder="Ít nhất 8 ký tự" value={registerForm.password}
-                  show={showPwd} onToggle={() => setShowPwd(!showPwd)}
-                  onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })} />
+                <PasswordInput
+                  placeholder="Tối thiểu 8 ký tự, có hoa, thường, số, ký tự đặc biệt"
+                  value={registerForm.password}
+                  show={showPwd}
+                  onToggle={() => setShowPwd(!showPwd)}
+                  onChange={(e) =>
+                    setRegisterForm({ ...registerForm, password: e.target.value })
+                  }
+                />
+
+                <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <PasswordRule
+                    ok={passwordChecks.minLength}
+                    text="Ít nhất 8 ký tự"
+                  />
+                  <PasswordRule
+                    ok={passwordChecks.hasUpper}
+                    text="Có ít nhất 1 chữ hoa"
+                  />
+                  <PasswordRule
+                    ok={passwordChecks.hasLower}
+                    text="Có ít nhất 1 chữ thường"
+                  />
+                  <PasswordRule
+                    ok={passwordChecks.hasNumber}
+                    text="Có ít nhất 1 chữ số"
+                  />
+                  <PasswordRule
+                    ok={passwordChecks.hasSpecial}
+                    text="Có ít nhất 1 ký tự đặc biệt"
+                  />
+                </div>
               </FormField>
 
               <FormField label="Xác nhận mật khẩu">
@@ -542,7 +581,19 @@ export default function AuthPage({ onAuthSuccess }) {
                   onChange={(e) => setRegisterForm({ ...registerForm, confirmPassword: e.target.value })} />
               </FormField>
 
-              <SubmitBtn loading={isLoading}>Tiếp theo</SubmitBtn>
+              <SubmitBtn
+                loading={isLoading}
+                disabled={
+                  !registerForm.firstName ||
+                  !registerForm.email ||
+                  !registerForm.password ||
+                  !registerForm.confirmPassword ||
+                  registerForm.password !== registerForm.confirmPassword ||
+                  !isStrongPassword
+                }
+              >
+                Tiếp theo
+              </SubmitBtn>
 
               <div className="auth-bottom-text">
                 Đã có tài khoản?{" "}
@@ -750,10 +801,47 @@ function PasswordInput({ value, onChange, placeholder, show, onToggle }) {
   );
 }
 
-function SubmitBtn({ children, loading }) {
+function SubmitBtn({ children, loading, disabled = false }) {
   return (
-    <button type="submit" disabled={loading} className={`auth-submit-btn ${loading ? "loading" : ""}`}>
+    <button
+      type="submit"
+      disabled={loading || disabled}
+      className={`auth-submit-btn ${loading ? "loading" : ""}`}
+    >
       {loading ? "Đang xử lý..." : children}
     </button>
+  );
+}
+
+function PasswordRule({ ok, text }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        fontSize: 12,
+        color: ok ? "#16a34a" : "#8ab898",
+      }}
+    >
+      <span
+        style={{
+          width: 16,
+          height: 16,
+          borderRadius: 4,
+          border: `1.5px solid ${ok ? "#16a34a" : "#b7d7c2"}`,
+          background: ok ? "#f0fdf4" : "#fff",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          fontSize: 11,
+          fontWeight: 700,
+        }}
+      >
+        {ok ? "✓" : ""}
+      </span>
+      <span>{text}</span>
+    </div>
   );
 }

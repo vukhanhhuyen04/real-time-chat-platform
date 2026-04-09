@@ -2,6 +2,10 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import { sendOtp, verifyOtp, clearOtp, checkVerified } from "../services/otp.service.js";
+
+const isStrongPassword = (password) => {
+  return /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,}$/.test(password);
+};
 // ─── Bước 1 đăng ký: kiểm tra email chưa tồn tại rồi gửi OTP ───────────────
 export async function registerSendOtp(req, res) {
   try {
@@ -31,6 +35,13 @@ export async function registerVerifyOtp(req, res) {
 
     if (!name || !email || !password || !otp) {
       return res.status(400).json({ message: "Vui lòng nhập đủ thông tin" });
+    }
+    
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({
+        message:
+          "Mật khẩu phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt",
+      });
     }
 
     // Kiểm tra lại email chưa bị đăng ký trong lúc chờ OTP
