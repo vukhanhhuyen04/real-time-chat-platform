@@ -1,6 +1,8 @@
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import Message from "./models/Message.js";
+import Group from "./models/Group.js";
+import GroupMessage from "./models/GroupMessage.js";
 
 const onlineUsers = new Map();
 
@@ -97,12 +99,12 @@ function setupSocket(server) {
     });
 
     socket.on("friend:request", ({ receiverId }) => {
-        const receiverSocketId = onlineUsers.get(receiverId);
-        if (receiverSocketId) {
-          io.to(receiverSocketId).emit("friend:request", {
-            senderId: socket.userId,
-          });
-        }
+      const receiverSocketId = onlineUsers.get(receiverId);
+      if (receiverSocketId) {
+        io.to(receiverSocketId).emit("friend:request", {
+          senderId: socket.userId,
+        });
+      }
     });
 
     socket.on("friend:rejected", ({ senderId }) => {
@@ -143,6 +145,128 @@ function setupSocket(server) {
         }
       } catch (error) {
         console.error("Read error:", error.message);
+      }
+    });
+
+    // Thông báo khi có thành viên rời/bị xoá/nhóm giải tán
+    socket.on("group:member:removed", async ({ groupId, removedUserId }) => {
+      // Notify người bị xoá
+      const removedSocketId = onlineUsers.get(removedUserId);
+      if (removedSocketId) {
+        io.to(removedSocketId).emit("group:removed", { groupId });
+      }
+      // Notify cả nhóm để cập nhật UI
+      io.to(`group:${groupId}`).emit("group:updated", { groupId });
+    });
+
+    socket.on("group:dissolved", async ({ groupId }) => {
+      io.to(`group:${groupId}`).emit("group:dissolved", { groupId });
+    });
+
+    // ===== GROUP CHAT: tham gia room nhóm =====
+    socket.on("group:join", async ({ groupId }) => {
+      try {
+        if (!groupId) return;
+
+        const group = await Group.findOne({
+          _id: groupId,
+          isDeleted: false,
+        });
+
+        if (!group) return;
+
+        const isMember = group.members.some(
+          (memberId) => memberId.toString() === socket.userId
+        );
+
+        if (!isMember) return;
+
+        socket.join(`group:${groupId}`);
+        console.log(`User ${socket.userId} joined group:${groupId}`);
+      } catch (error) {
+        console.error("group:join error:", error.message);
+      }
+    });
+
+    // ===== GROUP CHAT: gửi tin nhắn nhóm realtime =====
+    socket.on("group:message:send", async ({ groupId, content }) => {
+      try {
+        if (!groupId || !content?.trim()) {
+          return socket.emit("message:error", {
+            error: "Thiếu groupId hoặc nội dung",
+          });
+        }
+
+        const group = await Group.findOne({
+          _id: groupId,
+          isDeleted: false,
+        });
+
+        if (!group) {
+          return socket.emit("message:error", {
+            error: "Không tìm thấy nhóm",
+          });
+        }
+
+        const isMember = group.members.some(
+          (memberId) => memberId.toString() === socket.userId
+        );
+
+        if (!isMember) {
+          return socket.emit("message:error", {
+            error: "Bạn không phải thành viên của nhóm",
+          });
+        }
+
+        const message = await GroupMessage.create({
+          group: groupId,
+          sender: socket.userId,
+          content: content.trim(),
+          type: "text",
+          status: "sent",
+        });
+
+        group.lastMessage = message._id;
+        await group.save();
+
+        const populatedMessage = await GroupMessage.findById(message._id)
+          .populate("sender", "name email")
+          .populate("group", "name");
+
+        io.to(`group:${groupId}`).emit("group:message:receive", {
+          message: populatedMessage,
+        });
+
+        socket.emit("group:message:sent", {
+          message: populatedMessage,
+        });
+      } catch (error) {
+        socket.emit("message:error", {
+          error: error.message,
+        });
+      }
+    });
+
+    socket.on("group:message:read", async ({ groupId, messageIds }) => {
+      try {
+        if (!groupId || !messageIds?.length) return;
+
+        await GroupMessage.updateMany(
+          {
+            _id: { $in: messageIds },
+            group: groupId,
+            sender: { $ne: socket.userId },
+          },
+          { $set: { status: "read" } }
+        );
+
+        io.to(`group:${groupId}`).emit("group:message:read:confirmed", {
+          groupId,
+          messageIds,
+          readBy: socket.userId,
+        });
+      } catch (error) {
+        console.error("group:message:read error:", error.message);
       }
     });
 

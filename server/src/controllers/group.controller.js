@@ -1,0 +1,348 @@
+import Group from "../models/Group.js";
+import GroupMessage from "../models/GroupMessage.js";
+
+export async function createGroup(req, res) {
+  try {
+    const { name, memberIds = [] } = req.body;
+    const currentUserId = req.user.id;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Tên nhóm không được để trống",
+      });
+    }
+
+    const uniqueMembers = [...new Set([currentUserId, ...memberIds])];
+
+    if (uniqueMembers.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: "Nhóm phải có ít nhất 2 thành viên",
+      });
+    }
+
+    const group = await Group.create({
+      name: name.trim(),
+      owner: currentUserId,
+      members: uniqueMembers,
+    });
+
+    const populatedGroup = await Group.findById(group._id)
+      .populate("owner", "name email")
+      .populate("members", "name email");
+
+    return res.status(201).json({
+      success: true,
+      message: "Tạo nhóm thành công",
+      group: populatedGroup,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi tạo nhóm",
+      error: error.message,
+    });
+  }
+}
+
+export async function getMyGroups(req, res) {
+  try {
+    const currentUserId = req.user.id;
+
+    const groups = await Group.find({
+      members: currentUserId,
+      isDeleted: false,
+    })
+      .populate("owner", "name email")
+      .populate("members", "name email")
+      .populate({
+        path: "lastMessage",
+        populate: {
+          path: "sender",
+          select: "name email",
+        },
+      })
+      .sort({ updatedAt: -1 });
+
+    return res.json({
+      success: true,
+      groups,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi lấy danh sách nhóm",
+      error: error.message,
+    });
+  }
+}
+
+export async function getGroupMessages(req, res) {
+  try {
+    const { groupId } = req.params;
+    const currentUserId = req.user.id;
+
+    const group = await Group.findOne({
+      _id: groupId,
+      isDeleted: false,
+    });
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy nhóm",
+      });
+    }
+
+    const isMember = group.members.some(
+      (memberId) => memberId.toString() === currentUserId
+    );
+
+    if (!isMember) {
+      return res.status(403).json({
+        success: false,
+        message: "Bạn không phải thành viên của nhóm",
+      });
+    }
+
+    const messages = await GroupMessage.find({ group: groupId })
+      .sort({ createdAt: 1 })
+      .populate("sender", "name email")
+      .limit(200);
+
+    return res.json({
+      success: true,
+      messages,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi lấy tin nhắn nhóm",
+      error: error.message,
+    });
+  }
+}
+
+export async function sendGroupMessage(req, res) {
+  try {
+    const { groupId } = req.params;
+    const { content } = req.body;
+    const currentUserId = req.user.id;
+
+    const group = await Group.findOne({
+      _id: groupId,
+      isDeleted: false,
+    });
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy nhóm",
+      });
+    }
+
+    const isMember = group.members.some(
+      (memberId) => memberId.toString() === currentUserId
+    );
+
+    if (!isMember) {
+      return res.status(403).json({
+        success: false,
+        message: "Bạn không phải thành viên của nhóm",
+      });
+    }
+
+    if (!content || !content.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Tin nhắn không được để trống",
+      });
+    }
+
+    const message = await GroupMessage.create({
+      group: groupId,
+      sender: currentUserId,
+      content: content.trim(),
+    });
+
+    group.lastMessage = message._id;
+    await group.save();
+
+    const populatedMessage = await GroupMessage.findById(message._id)
+      .populate("sender", "name email");
+
+    return res.status(201).json({
+      success: true,
+      message: populatedMessage,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi gửi tin nhắn nhóm",
+      error: error.message,
+    });
+  }
+}
+
+export async function addMembersToGroup(req, res) {
+  try {
+    const { groupId } = req.params;
+    const { memberIds = [] } = req.body;
+    const currentUserId = req.user.id;
+
+    const group = await Group.findOne({ _id: groupId, isDeleted: false });
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy nhóm",
+      });
+    }
+
+    const currentMembers = group.members.map((id) => id.toString());
+    const newMembers = memberIds.filter((id) => !currentMembers.includes(id));
+
+    group.members.push(...newMembers);
+    await group.save();
+
+    const updatedGroup = await Group.findById(groupId)
+      .populate("owner", "name email")
+      .populate("members", "name email");
+
+    return res.json({
+      success: true,
+      message: "Thêm thành viên thành công",
+      group: updatedGroup,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi thêm thành viên",
+      error: error.message,
+    });
+  }
+}
+
+export async function removeMemberFromGroup(req, res) {
+  try {
+    const { groupId } = req.params;
+    const { memberId } = req.body;
+    const currentUserId = req.user.id;
+
+    const group = await Group.findOne({ _id: groupId, isDeleted: false });
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy nhóm",
+      });
+    }
+
+    if (memberId === group.owner.toString()) {
+      return res.status(400).json({
+        success: false,
+        message: "Không thể xóa trưởng nhóm",
+      });
+    }
+
+    group.members = group.members.filter(
+      (id) => id.toString() !== memberId
+    );
+
+    await group.save();
+
+    const updatedGroup = await Group.findById(groupId)
+      .populate("owner", "name email")
+      .populate("members", "name email");
+
+    return res.json({
+      success: true,
+      message: "Xóa thành viên thành công",
+      group: updatedGroup,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi xóa thành viên",
+      error: error.message,
+    });
+  }
+}
+
+export async function leaveGroup(req, res) {
+  try {
+    const { groupId } = req.params;
+    const currentUserId = req.user.id;
+
+    const group = await Group.findOne({ _id: groupId, isDeleted: false });
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy nhóm",
+      });
+    }
+
+    if (group.owner.toString() === currentUserId) {
+      return res.status(400).json({
+        success: false,
+        message: "Trưởng nhóm không thể rời nhóm, hãy giải tán nhóm",
+      });
+    }
+
+    group.members = group.members.filter(
+      (id) => id.toString() !== currentUserId
+    );
+
+    await group.save();
+
+    return res.json({
+      success: true,
+      message: "Rời nhóm thành công",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi rời nhóm",
+      error: error.message,
+    });
+  }
+}
+
+export async function dissolveGroup(req, res) {
+  try {
+    const { groupId } = req.params;
+    const currentUserId = req.user.id;
+
+    const group = await Group.findOne({ _id: groupId, isDeleted: false });
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy nhóm",
+      });
+    }
+
+    if (group.owner.toString() !== currentUserId) {
+      return res.status(403).json({
+        success: false,
+        message: "Chỉ trưởng nhóm mới được giải tán nhóm",
+      });
+    }
+
+    group.isDeleted = true;
+    await group.save();
+
+    return res.json({
+      success: true,
+      message: "Giải tán nhóm thành công",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi giải tán nhóm",
+      error: error.message,
+    });
+  }
+}
