@@ -92,5 +92,63 @@ class SocketService {
   onFriendRequestAccepted(callback) {
     this.socket?.on("friend:accepted", callback);
   }
+
+  // ===== GROUP CHAT =====
+  joinGroup(groupId) {
+    this.socket?.emit("group:join", { groupId });
+  }
+
+  sendGroupMessage(groupId, content) {
+    this.socket?.emit("group:message:send", { groupId, content });
+  }
+
+  onGroupMessageReceive(callback) {
+    this.socket?.on("group:message:receive", callback);
+  }
+
+  onGroupMessageSent(callback) {
+    this.socket?.on("group:message:sent", callback);
+  }
+
+  offGroupMessageReceive() {
+    this.socket?.off("group:message:receive");
+  }
+
+  offGroupMessageSent() {
+    this.socket?.off("group:message:sent");
+  }
+
+  markGroupMessagesAsRead(groupId, messageIds) {
+    this.socket?.emit("group:message:read", { groupId, messageIds });
+  }
+
+  onGroupMessageReadConfirmed(callback) {
+    this.socket?.on("group:message:read:confirmed", callback);
+  }
+
+  offGroupMessageReadConfirmed() {
+    this.socket?.off("group:message:read:confirmed");
+  }
+
+  notifyMemberRemoved(groupId, removedUserId) {
+    this.socket?.emit("group:member:removed", { groupId, removedUserId });
+  }
+
+  notifyGroupDissolved(groupId) {
+    this.socket?.emit("group:dissolved", { groupId });
+  }
+
+  onGroupRemoved(callback) {
+    this.socket?.on("group:removed", callback);
+  }
+
+  onGroupDissolved(callback) {
+    this.socket?.on("group:dissolved", callback);
+  }
+
+  onGroupUpdated(callback) {
+    this.socket?.on("group:updated", callback);
+  }
 }
+
 export default new SocketService();

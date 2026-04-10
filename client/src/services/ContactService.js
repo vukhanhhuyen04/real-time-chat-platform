@@ -1,4 +1,4 @@
-import api from "./api.services";
+import api from "./api.services.js";
 
 export const searchUsers = async (keyword) => {
   return api.get(`/contacts/search?keyword=${encodeURIComponent(keyword)}`);

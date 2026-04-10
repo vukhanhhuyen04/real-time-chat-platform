@@ -6,6 +6,7 @@ import AuthPage from "./components/Authpage";
 import { authAPI } from "./services/api.services";
 import Contacts from "./components/Contacts";
 import UserAvatar from "./components/UserAvatar";
+import api from "./services/api.services";
 
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -13,9 +14,14 @@ function App() {
   const [onlineUserIds, setOnlineUserIds] = useState([]);
   const [activeTab, setActiveTab] = useState("chat");
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [contacts, setContacts] = useState([]); // ← danh sách bạn bè
+  const [groupRefreshKey, setGroupRefreshKey] = useState(0);
+
   const IDLE_TIMEOUT = 10 * 60 * 1000;
   const idleTimeoutRef = useRef(null);
 
+  // ── Khởi tạo: lấy token + connect socket ──────────────────────────────────
   useEffect(() => {
     const token = localStorage.getItem("token");
     const savedUser = localStorage.getItem("user");
@@ -36,48 +42,80 @@ function App() {
     };
   }, []);
 
+  // ── Lắng nghe resize ────────────────────────────────────────────────────────
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  // ── Idle logout ─────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!currentUser) return;
 
     const activityEvents = [
-      "mousemove",
-      "mousedown",
-      "keydown",
-      "scroll",
-      "touchstart",
-      "click",
+      "mousemove", "mousedown", "keydown",
+      "scroll", "touchstart", "click",
     ];
 
-    const handleUserActivity = () => {
-      resetIdleTimer();
-    };
-
-    activityEvents.forEach((event) => {
-      window.addEventListener(event, handleUserActivity);
-    });
-
+    const handleUserActivity = () => resetIdleTimer();
+    activityEvents.forEach((e) => window.addEventListener(e, handleUserActivity));
     resetIdleTimer();
 
     return () => {
-      activityEvents.forEach((event) => {
-        window.removeEventListener(event, handleUserActivity);
-      });
-
-      if (idleTimeoutRef.current) {
-        clearTimeout(idleTimeoutRef.current);
-      }
+      activityEvents.forEach((e) => window.removeEventListener(e, handleUserActivity));
+      if (idleTimeoutRef.current) clearTimeout(idleTimeoutRef.current);
     };
   }, [currentUser]);
+
+  // ── Load danh sách bạn bè khi đăng nhập ────────────────────────────────────
+  useEffect(() => {
+    if (!currentUser) return;
+    loadContacts();
+  }, [currentUser]);
+
+  // ── Lắng nghe socket: group bị giải tán / bị xoá khỏi nhóm ────────────────
+  useEffect(() => {
+    if (!currentUser) return;
+
+    // Bị xoá khỏi nhóm hoặc tự rời
+    socketService.onGroupRemoved(({ groupId }) => {
+      handleGroupLeft(groupId);
+    });
+
+    // Nhóm bị giải tán
+    socketService.onGroupDissolved(({ groupId }) => {
+      handleGroupDissolved(groupId);
+    });
+
+    return () => {
+      socketService.off("group:removed");
+      socketService.off("group:dissolved");
+    };
+  }, [currentUser, selectedGroup]);
 
   const isMobile = windowWidth <= 768;
   const isTablet = windowWidth > 768 && windowWidth <= 1024;
 
+  // ── Load contacts ───────────────────────────────────────────────────────────
+  const loadContacts = async () => {
+    try {
+      const res = await api.get("/contacts/friends");
+
+      const users = (res.data || []).map((u) => ({
+        _id: u._id,
+        name: u.name,
+        email: u.email,
+      }));
+
+      setContacts(users);
+    } catch (err) {
+      console.error("Load contacts error:", err);
+      setContacts([]);
+    }
+  };
+
+  // ── Auth ────────────────────────────────────────────────────────────────────
   const handleAuthSuccess = async (type, payload) => {
     if (type === "login") {
       const data = await authAPI.login(payload.email, payload.password);
@@ -94,39 +132,46 @@ function App() {
     }
   };
 
-  const isStrongPassword = (password) => {
-    return /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,}$/.test(password);
-  };
-  
+  // ── Logout ──────────────────────────────────────────────────────────────────
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     socketService.disconnect();
     setCurrentUser(null);
     setSelectedUser(null);
+    setSelectedGroup(null);
+    setContacts([]);
   };
 
   const handleIdleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    socketService.disconnect();
-    setCurrentUser(null);
-    setSelectedUser(null);
+    handleLogout();
     alert("Bạn đã bị đăng xuất do không hoạt động trong một khoảng thời gian.");
   };
 
   const resetIdleTimer = () => {
     if (!currentUser) return;
-
-    if (idleTimeoutRef.current) {
-      clearTimeout(idleTimeoutRef.current);
-    }
-
-    idleTimeoutRef.current = setTimeout(() => {
-      handleIdleLogout();
-    }, IDLE_TIMEOUT);
+    if (idleTimeoutRef.current) clearTimeout(idleTimeoutRef.current);
+    idleTimeoutRef.current = setTimeout(handleIdleLogout, IDLE_TIMEOUT);
   };
 
+  // ── Group callbacks ─────────────────────────────────────────────────────────
+  // Khi rời nhóm hoặc bị xoá: bỏ chọn nhóm đó
+  const handleGroupLeft = (groupId) => {
+    if (selectedGroup?._id === groupId) {
+      setSelectedGroup(null);
+    }
+    setGroupRefreshKey((prev) => prev + 1);
+  };
+
+  // Khi nhóm bị giải tán: bỏ chọn nhóm đó
+  const handleGroupDissolved = (groupId) => {
+    if (selectedGroup?._id === groupId) {
+      setSelectedGroup(null);
+    }
+    setGroupRefreshKey((prev) => prev + 1);
+  };
+
+  // ── Render ──────────────────────────────────────────────────────────────────
   if (!currentUser) {
     return <AuthPage onAuthSuccess={handleAuthSuccess} />;
   }
@@ -140,7 +185,8 @@ function App() {
         flexDirection: isMobile ? "column" : "row",
       }}
     >
-      {(!isMobile || !selectedUser) && (
+      {/* ── Sidebar trái ── */}
+      {(!isMobile || (!selectedUser && !selectedGroup)) && (
         <div
           style={{
             width: isMobile ? "100%" : isTablet ? 260 : 320,
@@ -154,6 +200,7 @@ function App() {
             height: isMobile ? "100%" : "100vh",
           }}
         >
+          {/* Header user */}
           <div
             style={{
               padding: isMobile ? "12px 14px" : "14px 18px",
@@ -225,11 +272,14 @@ function App() {
               }}
             >
               <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                <path strokeLinecap="round" strokeLinejoin="round"
+                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                />
               </svg>
             </button>
           </div>
 
+          {/* Tabs Chat / Danh bạ */}
           <div
             style={{
               display: "flex",
@@ -238,67 +288,72 @@ function App() {
               flexShrink: 0,
             }}
           >
-            <button
-              onClick={() => setActiveTab("chat")}
-              style={{
-                flex: 1,
-                padding: "12px 0",
-                border: "none",
-                borderBottom: activeTab === "chat" ? "2.5px solid #1a7a40" : "2.5px solid transparent",
-                background: "transparent",
-                color: activeTab === "chat" ? "#1a7a40" : "#8ab898",
-                cursor: "pointer",
-                fontWeight: 600,
-                fontSize: 14,
-                transition: "all 0.2s",
-              }}
-            >
-              Chat
-            </button>
-
-            <button
-              onClick={() => setActiveTab("contacts")}
-              style={{
-                flex: 1,
-                padding: "12px 0",
-                border: "none",
-                borderBottom: activeTab === "contacts" ? "2.5px solid #1a7a40" : "2.5px solid transparent",
-                background: "transparent",
-                color: activeTab === "contacts" ? "#1a7a40" : "#8ab898",
-                cursor: "pointer",
-                fontWeight: 600,
-                fontSize: 14,
-                transition: "all 0.2s",
-              }}
-            >
-              Danh bạ
-            </button>
+            {["chat", "contacts"].map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                style={{
+                  flex: 1,
+                  padding: "12px 0",
+                  border: "none",
+                  borderBottom: activeTab === tab
+                    ? "2.5px solid #1a7a40"
+                    : "2.5px solid transparent",
+                  background: "transparent",
+                  color: activeTab === tab ? "#1a7a40" : "#8ab898",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                  fontSize: 14,
+                  transition: "all 0.2s",
+                }}
+              >
+                {tab === "chat" ? "Chat" : "Danh bạ"}
+              </button>
+            ))}
           </div>
 
+          {/* Nội dung tab */}
           <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
             {activeTab === "chat" ? (
               <ConversationList
+                key={groupRefreshKey}
                 currentUser={currentUser}
-                onSelectUser={setSelectedUser}
+                onSelectUser={(user) => {
+                  setSelectedUser(user);
+                  setSelectedGroup(null);
+                }}
+                onSelectGroup={(group) => {
+                  setSelectedGroup(group);
+                  setSelectedUser(null);
+                }}
                 selectedUser={selectedUser}
+                selectedGroup={selectedGroup}
                 onlineUserIds={onlineUserIds}
                 onSwitchToContacts={() => setActiveTab("contacts")}
               />
             ) : (
-              <Contacts />
+              <Contacts onContactsLoaded={setContacts} />
             )}
           </div>
         </div>
       )}
 
-      {(!isMobile || selectedUser) && (
+      {/* ── Cột chat chính ── */}
+      {(!isMobile || selectedUser || selectedGroup) && (
         <div style={{ flex: 1, minWidth: 0, height: "100%" }}>
           <ChatWindow
             selectedUser={selectedUser}
+            selectedGroup={selectedGroup}
             currentUser={currentUser}
+            contacts={contacts}
+            onGroupLeft={handleGroupLeft}
+            onGroupDissolved={handleGroupDissolved}
             isMobile={isMobile}
             isTablet={isTablet}
-            onBack={() => setSelectedUser(null)}
+            onBack={() => {
+              setSelectedUser(null);
+              setSelectedGroup(null);
+            }}
           />
         </div>
       )}
