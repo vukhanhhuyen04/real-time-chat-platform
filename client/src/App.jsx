@@ -54,17 +54,32 @@ function App() {
     if (!currentUser) return;
 
     const activityEvents = [
-      "mousemove", "mousedown", "keydown",
-      "scroll", "touchstart", "click",
+      "mousemove",
+      "mousedown",
+      "keydown",
+      "scroll",
+      "touchstart",
+      "click",
     ];
 
-    const handleUserActivity = () => resetIdleTimer();
-    activityEvents.forEach((e) => window.addEventListener(e, handleUserActivity));
+    const handleUserActivity = () => {
+      resetIdleTimer();
+    };
+
+    activityEvents.forEach((event) => {
+      window.addEventListener(event, handleUserActivity);
+    });
+
     resetIdleTimer();
 
     return () => {
-      activityEvents.forEach((e) => window.removeEventListener(e, handleUserActivity));
-      if (idleTimeoutRef.current) clearTimeout(idleTimeoutRef.current);
+      activityEvents.forEach((event) => {
+        window.removeEventListener(event, handleUserActivity);
+      });
+
+      if (idleTimeoutRef.current) {
+        clearTimeout(idleTimeoutRef.current);
+      }
     };
   }, [currentUser]);
 
@@ -144,14 +159,24 @@ function App() {
   };
 
   const handleIdleLogout = () => {
-    handleLogout();
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    socketService.disconnect();
+    setCurrentUser(null);
+    setSelectedUser(null);
     alert("Bạn đã bị đăng xuất do không hoạt động trong một khoảng thời gian.");
   };
 
   const resetIdleTimer = () => {
     if (!currentUser) return;
-    if (idleTimeoutRef.current) clearTimeout(idleTimeoutRef.current);
-    idleTimeoutRef.current = setTimeout(handleIdleLogout, IDLE_TIMEOUT);
+
+    if (idleTimeoutRef.current) {
+      clearTimeout(idleTimeoutRef.current);
+    }
+
+    idleTimeoutRef.current = setTimeout(() => {
+      handleIdleLogout();
+    }, IDLE_TIMEOUT);
   };
 
   // ── Group callbacks ─────────────────────────────────────────────────────────
