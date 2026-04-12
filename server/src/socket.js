@@ -231,7 +231,8 @@ function setupSocket(server) {
 
         const populatedMessage = await GroupMessage.findById(message._id)
           .populate("sender", "name email")
-          .populate("group", "name");
+          .populate("group", "name")
+          .populate("seenBy", "name");
 
         io.to(`group:${groupId}`).emit("group:message:receive", {
           message: populatedMessage,
@@ -252,12 +253,8 @@ function setupSocket(server) {
         if (!groupId || !messageIds?.length) return;
 
         await GroupMessage.updateMany(
-          {
-            _id: { $in: messageIds },
-            group: groupId,
-            sender: { $ne: socket.userId },
-          },
-          { $set: { status: "read" } }
+          { _id: { $in: messageIds }, group: groupId, sender: { $ne: socket.userId } },
+          { $addToSet: { seenBy: socket.userId } }
         );
 
         io.to(`group:${groupId}`).emit("group:message:read:confirmed", {
@@ -280,4 +277,5 @@ function setupSocket(server) {
   return io;
 }
 
+export { onlineUsers };
 export default setupSocket;

@@ -8,6 +8,7 @@ import {
   removeMemberFromGroup,
   leaveGroup,
   dissolveGroup,
+  getGroupDetail,
 } from "../controllers/group.controller.js";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -21,5 +22,6 @@ router.put("/:groupId/add-members", requireAuth, addMembersToGroup);
 router.put("/:groupId/remove-member", requireAuth, removeMemberFromGroup);
 router.put("/:groupId/leave", requireAuth, leaveGroup);
 router.delete("/:groupId", requireAuth, dissolveGroup);
+router.get("/:groupId", requireAuth, getGroupDetail);
 
 export default router;

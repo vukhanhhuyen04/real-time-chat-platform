@@ -112,6 +112,28 @@ const ChatWindow = ({
           }))
         );
         socketService.joinGroup(selectedGroup._id);
+        if (isGroupChat) {
+          const response = await groupService.getGroupMessages(selectedGroup._id);
+          const groupMessages = (response.data?.messages || []).map((msg) => ({
+            ...msg,
+            status: msg.status || "sent",
+          }));
+          setMessages(groupMessages);
+          socketService.joinGroup(selectedGroup._id);
+
+          // THÊM: mark tất cả tin nhắn chưa xem là đã xem
+          const unreadIds = groupMessages
+            .filter((msg) => {
+              const senderId = typeof msg.sender === "object" ? msg.sender._id : msg.sender;
+              return senderId !== currentUser.id && senderId !== currentUser._id;
+            })
+            .map((msg) => msg._id);
+
+          if (unreadIds.length > 0) {
+            socketService.markGroupMessagesAsRead(selectedGroup._id, unreadIds);
+          }
+          return;
+        }
         return;
       }
 
@@ -283,6 +305,44 @@ const ChatWindow = ({
           if (prev.some((msg) => msg._id === data.message._id)) return prev;
           return [...prev, data.message];
         });
+
+        const senderId =
+          typeof data.message.sender === "object"
+            ? data.message.sender._id
+            : data.message.sender;
+        if (senderId !== currentUser.id && senderId !== currentUser._id) {
+          socketService.markGroupMessagesAsRead(selectedGroup._id, [data.message._id]);
+        }
+      }
+    });
+
+    socketService.onGroupMessageReadConfirmed((data) => {
+      if (!selectedGroup || data.groupId !== selectedGroup._id) return;
+
+      // Tìm thông tin user từ groupData members
+      const memberInfo = groupData?.members?.find(
+        (m) => (m._id || m) === data.readBy
+      ) || { _id: data.readBy, name: "" };
+
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (!data.messageIds.includes(msg._id)) return msg;
+          const currentSeenBy = Array.isArray(msg.seenBy) ? msg.seenBy : [];
+          const alreadySeen = currentSeenBy.some((u) => (u?._id || u) === data.readBy);
+          if (alreadySeen) return msg;
+          return { ...msg, seenBy: [...currentSeenBy, memberInfo] };
+        })
+      );
+    });
+
+    // THÊM: lắng nghe khi nhóm có thay đổi thành viên
+    socketService.onGroupUpdated(async ({ groupId }) => {
+      if (!selectedGroup || groupId !== selectedGroup._id) return;
+      try {
+        const res = await groupService.getGroupDetail(selectedGroup._id);
+        setGroupData(res.data?.group || res.data);
+      } catch (err) {
+        console.error("Lỗi cập nhật nhóm:", err);
       }
     });
 
@@ -299,6 +359,8 @@ const ChatWindow = ({
       socketService.off("typing:hide");
       socketService.offGroupMessageReceive();
       socketService.offGroupMessageSent();
+      socketService.offGroupMessageReadConfirmed();
+      socketService.off("group:updated");
     };
   }, [selectedUser, selectedGroup, isGroupChat]);
 

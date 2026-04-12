@@ -133,50 +133,52 @@ export default function ChatHeader({
           </HeaderIconButton>
         )}
 
-        {!isGroupChat && (
-          <HeaderIconButton
-            title={isMobile ? "Xem thông tin" : showInfo ? "Ẩn thông tin" : "Xem thông tin"}
-            onClick={() => {
-              if (isMobile) {
-                setShowMobileInfo(true);
-              } else {
-                setShowInfo(!showInfo);
-              }
-            }}
-            UI={UI}
-          >
-            <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1.8}
-                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          </HeaderIconButton>
-        )}
-
         {isGroupChat && (
-          <HeaderIconButton
-            title={showGroupInfo ? "Ẩn thông tin nhóm" : "Thông tin nhóm"}
-            onClick={() => {
-              if (isMobile) {
-                setShowGroupInfo(true);
-              } else {
-                setShowGroupInfo((v) => !v);
-              }
-            }}
-            UI={UI}
-          >
-            <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1.8}
-                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          </HeaderIconButton>
+          <>
+            <HeaderIconButton title="Gọi thoại nhóm" UI={UI}>
+              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+                  d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
+                />
+              </svg>
+            </HeaderIconButton>
+
+            <HeaderIconButton title="Gọi video nhóm" UI={UI}>
+              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+                  d="M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
+                />
+              </svg>
+            </HeaderIconButton>
+
+            {!isMobile && !isTablet && (
+              <HeaderIconButton title="Tìm kiếm" UI={UI}>
+                <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+                    d="M21 21l-4.35-4.35m1.85-4.65a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"
+                  />
+                </svg>
+              </HeaderIconButton>
+            )}
+
+            <HeaderIconButton
+              title={showGroupInfo ? "Ẩn thông tin nhóm" : "Thông tin nhóm"}
+              onClick={() => {
+                if (isMobile) {
+                  setShowGroupInfo(true);
+                } else {
+                  setShowGroupInfo((v) => !v);
+                }
+              }}
+              UI={UI}
+            >
+              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </HeaderIconButton>
+          </>
         )}
       </div>
     </div>

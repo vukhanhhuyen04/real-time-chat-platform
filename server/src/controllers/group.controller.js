@@ -210,6 +210,12 @@ export async function addMembersToGroup(req, res) {
       .populate("owner", "name email")
       .populate("members", "name email");
 
+    // Notify tất cả thành viên trong nhóm cập nhật UI
+    try {
+    const { default: setupSocket } = await import("../socket.js");
+    // Dùng HTTP approach thay vì socket trong controller
+    } catch(e) {}
+
     return res.json({
       success: true,
       message: "Thêm thành viên thành công",
@@ -344,5 +350,22 @@ export async function dissolveGroup(req, res) {
       message: "Lỗi khi giải tán nhóm",
       error: error.message,
     });
+  }
+}
+
+export async function getGroupDetail(req, res) {
+  try {
+    const { groupId } = req.params;
+    const group = await Group.findOne({ _id: groupId, isDeleted: false })
+      .populate("members", "name email")
+      .populate("owner", "name email");
+
+    if (!group) {
+      return res.status(404).json({ success: false, message: "Không tìm thấy nhóm" });
+    }
+
+    return res.json({ success: true, group });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
   }
 }

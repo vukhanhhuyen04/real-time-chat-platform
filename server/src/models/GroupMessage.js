@@ -27,6 +27,10 @@ const groupMessageSchema = new mongoose.Schema(
         enum: ["sent", "read"],
         default: "sent",
         },
+    seenBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+    },
   },
   { timestamps: true }
 );

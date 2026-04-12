@@ -610,7 +610,10 @@ const ConversationList = ({
               </div>
             </div>
 
-            <div className="px-6 py-5 bg-white">
+            <div 
+              className="px-6 py-5 bg-white"
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreateGroup(); } }}
+            >
               <div className="mb-5">
                 <label className="block text-[13px] font-semibold uppercase tracking-wide text-[#5f8f6d] mb-2">
                   Tên nhóm

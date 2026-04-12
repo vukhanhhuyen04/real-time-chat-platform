@@ -185,7 +185,13 @@ export default function ChatMessages({
                     <span style={{ fontSize: 11, color: UI.textMuted }}>
                       {formatTime(msg.createdAt)}
                     </span>
-                    {isSent && <ReadStatus status={msg.status || "sent"} />}
+                    {isSent && (
+                      <ReadStatus
+                        status={msg.status || "sent"}
+                        isGroupChat={isGroupChat}
+                        seenBy={msg.seenBy || []}
+                      />
+                    )}
                   </div>
                 </div>
               </div>

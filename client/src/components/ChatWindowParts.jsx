@@ -98,16 +98,46 @@ export const TypingIndicator = ({ UI }) => (
   </div>
 );
 
-export const ReadStatus = ({ status }) => {
-  const isRead = status === "read";
-  const color = isRead ? "#3dbd6b" : "#8ab898";
+export function ReadStatus({ status, isGroupChat, seenBy = [] }) {
+  const safeSeenBy = Array.isArray(seenBy) ? seenBy : [];
+  const isRead = isGroupChat ? safeSeenBy.length > 0 : status === "read";
 
   return (
-    <span style={{ fontSize: 11, color, fontWeight: 700, lineHeight: 1 }}>
-      {isRead ? "✓✓" : "✓"}
-    </span>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
+      <span style={{ fontSize: 11, color: isRead ? "#3dbd6b" : "#aaa" }}>
+        {isRead ? "✓✓" : "✓"}
+      </span>
+
+      {isGroupChat && safeSeenBy.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+          {safeSeenBy.slice(0, 3).map((user, index) => (
+            <div
+              key={user?._id || index}
+              title={`${user?.name || "Người dùng"} đã xem`}
+              style={{
+                width: 18,
+                height: 18,
+                borderRadius: "50%",
+                background: "#9FE1CB",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 9,
+                fontWeight: 500,
+                color: "#085041",
+              }}
+            >
+              {user?.name?.[0]?.toUpperCase() || "?"}
+            </div>
+          ))}
+          <span style={{ fontSize: 11, color: "#aaa" }}>
+            {safeSeenBy.length} người đã xem
+          </span>
+        </div>
+      )}
+    </div>
   );
-};
+}
 
 export const EmptyChatIcon = () => (
   <svg width="42" height="42" fill="none" stroke="currentColor" viewBox="0 0 24 24">

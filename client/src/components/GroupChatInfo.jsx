@@ -1,22 +1,26 @@
 import React, { useState } from "react";
 import UserAvatar from "./UserAvatar";
 import groupService from "../services/group.service";
+import socketService from "../services/socket.service";
 
 const GroupChatInfo = ({
   selectedGroup,
   currentUser,
   UI,
   isMobile = false,
-  onGroupLeft,       // callback khi rời nhóm
-  onGroupDissolved,  // callback khi giải tán nhóm
-  onGroupUpdated,    // callback khi thêm/xoá thành viên
-  contacts = [],     // danh sách bạn bè để thêm vào nhóm
+  files = [],
+  images = [],
+  contacts = [],
+  onGroupUpdated,
+  onGroupLeft,
+  onGroupDissolved,
 }) => {
-  const [showMembers, setShowMembers] = useState(true);
+  const [activeTab, setActiveTab] = React.useState("files");
+  const [showMembers, setShowMembers] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedToAdd, setSelectedToAdd] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [confirmAction, setConfirmAction] = useState(null); // { type: "leave"|"dissolve"|"remove", memberId? }
+  const [confirmAction, setConfirmAction] = useState(null);
 
   if (!selectedGroup) return null;
 
@@ -28,13 +32,14 @@ const GroupChatInfo = ({
   const myId = currentUser?.id || currentUser?._id;
   const isOwner = ownerId === myId;
 
-  // ─── Thêm thành viên ───────────────────────────────────────────
   const memberIds = (selectedGroup.members || []).map((m) =>
     typeof m === "object" ? m._id : m
-    );
+  );
+  const nonMembers = (contacts || []).filter((c) => !memberIds.includes(c._id));
 
-    const nonMembers = (contacts || []).filter((c) => !memberIds.includes(c._id));
+  const visibleItems = activeTab === "files" ? files : images;
 
+  // ─── Thêm thành viên ───
   const handleAddMembers = async () => {
     if (!selectedToAdd.length) return;
     try {
@@ -45,6 +50,9 @@ const GroupChatInfo = ({
       onGroupUpdated?.(res.data.group);
       setShowAddModal(false);
       setSelectedToAdd([]);
+
+      socketService.notifyMemberRemoved(selectedGroup._id, null);
+
     } catch (err) {
       console.error(err);
     } finally {
@@ -52,14 +60,14 @@ const GroupChatInfo = ({
     }
   };
 
-  // ─── Xoá thành viên ────────────────────────────────────────────
+  // ─── Xoá thành viên ───
   const handleRemoveMember = async (memberId) => {
     try {
       setLoading(true);
-      const res = await groupService.removeMember(selectedGroup._id, {
-        memberId,
-      });
+      const res = await groupService.removeMember(selectedGroup._id, { memberId });
       onGroupUpdated?.(res.data.group);
+
+      socketService.notifyMemberRemoved(selectedGroup._id, memberId);
     } catch (err) {
       console.error(err);
     } finally {
@@ -68,7 +76,7 @@ const GroupChatInfo = ({
     }
   };
 
-  // ─── Rời nhóm ──────────────────────────────────────────────────
+  // ─── Rời nhóm ───
   const handleLeaveGroup = async () => {
     try {
       setLoading(true);
@@ -82,7 +90,7 @@ const GroupChatInfo = ({
     }
   };
 
-  // ─── Giải tán nhóm ─────────────────────────────────────────────
+  // ─── Giải tán nhóm ───
   const handleDissolveGroup = async () => {
     try {
       setLoading(true);
@@ -96,7 +104,6 @@ const GroupChatInfo = ({
     }
   };
 
-  // ─── Xử lý confirm dialog ──────────────────────────────────────
   const handleConfirm = () => {
     if (!confirmAction) return;
     if (confirmAction.type === "leave") handleLeaveGroup();
@@ -110,9 +117,21 @@ const GroupChatInfo = ({
     remove: { title: "Xoá thành viên?", desc: "Thành viên này sẽ bị xoá khỏi nhóm." },
   };
 
+  const actions = [
+    {
+      title: "Gọi thoại",
+      icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z",
+    },
+    {
+      title: "Gọi video",
+      icon: "M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z",
+    },
+  ];
+
   return (
     <div style={{ background: "#fff", minHeight: "100%", position: "relative" }}>
-      {/* ── Header avatar + tên nhóm ── */}
+
+      {/* ── Avatar + tên nhóm + actions ── */}
       <div
         style={{
           padding: isMobile ? "22px 18px 16px" : "26px 22px 18px",
@@ -122,7 +141,6 @@ const GroupChatInfo = ({
           alignItems: "center",
         }}
       >
-        {/* Group avatar lớn */}
         <div
           style={{
             width: 86,
@@ -153,14 +171,53 @@ const GroupChatInfo = ({
         >
           {selectedGroup.name}
         </h3>
+
         <p style={{ fontSize: 13, color: UI.textMuted, margin: "6px 0 0" }}>
           {selectedGroup.members?.length || 0} thành viên
         </p>
+
+        {/* Nút action */}
+        <div
+          style={{
+            display: "flex",
+            gap: 12,
+            marginTop: 18,
+            flexWrap: "wrap",
+            justifyContent: "center",
+          }}
+        >
+          {actions.map((btn) => (
+            <button
+              key={btn.title}
+              title={btn.title}
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: "50%",
+                border: `1.5px solid ${UI.border}`,
+                background: UI.softBg,
+                color: UI.textSoft,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+              }}
+            >
+              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={btn.icon} />
+              </svg>
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* ── Danh sách thành viên ── */}
-      <div style={{ padding: isMobile ? "14px 16px" : "16px 18px" }}>
-        {/* Tiêu đề + nút thêm */}
+      {/* ── Thành viên ── */}
+      <div
+        style={{
+          padding: isMobile ? "14px 16px" : "16px 18px",
+          borderBottom: `1px solid ${UI.borderSoft}`,
+        }}
+      >
         <div
           style={{
             display: "flex",
@@ -200,37 +257,34 @@ const GroupChatInfo = ({
             Thành viên ({selectedGroup.members?.length || 0})
           </button>
 
-          {/* Nút thêm thành viên */}
-            <button
-              onClick={() => setShowAddModal(true)}
-              title="Thêm thành viên"
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: "50%",
-                border: `1.5px solid ${UI.border}`,
-                background: UI.softBg,
-                color: UI.greenDark,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-              }}
-            >
-              <svg style={{ width: 16, height: 16 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-              </svg>
-            </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            title="Thêm thành viên"
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: "50%",
+              border: `1.5px solid ${UI.border}`,
+              background: UI.softBg,
+              color: UI.greenDark,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+            }}
+          >
+            <svg style={{ width: 16, height: 16 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+            </svg>
+          </button>
         </div>
 
-        {/* Member list */}
         {showMembers && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {selectedGroup.members?.map((member) => {
               const memberId = typeof member === "object" ? member._id : member;
               const memberName = typeof member === "object" ? member.name : memberId;
-              const memberEmail = typeof member === "object" ? member.email : "";
               const isThisOwner = memberId === ownerId;
               const isMe = memberId === myId;
 
@@ -247,12 +301,8 @@ const GroupChatInfo = ({
                   }}
                 >
                   <UserAvatar
-                    user={
-                      typeof member === "object"
-                        ? member
-                        : { _id: memberId, name: memberName, email: memberEmail }
-                    }
-                    size={36}
+                    user={typeof member === "object" ? member : { _id: memberId, name: memberName }}
+                    size={34}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -286,7 +336,7 @@ const GroupChatInfo = ({
                     </div>
                   </div>
 
-                  {/* Nút xoá — chỉ trưởng nhóm, không xoá bản thân */}
+                  {isOwner && !isMe && (
                     <button
                       onClick={() => setConfirmAction({ type: "remove", memberId })}
                       title="Xoá khỏi nhóm"
@@ -308,93 +358,172 @@ const GroupChatInfo = ({
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                       </svg>
                     </button>
+                  )}
                 </div>
               );
             })}
+
+            {isOwner && (
+                <button
+                onClick={() => setConfirmAction({ type: "dissolve" })}
+                style={{
+                    width: "100%", height: 42, borderRadius: 12,
+                    border: "1.5px solid #fecaca", background: "#fff1f1",
+                    color: "#ef4444", fontSize: 14, fontWeight: 600,
+                    cursor: "pointer", display: "flex",
+                    alignItems: "center", justifyContent: "center", gap: 8,
+                }}
+                >
+                <svg style={{ width: 16, height: 16 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                Giải tán nhóm
+                </button>
+            )}
+
+            {!isOwner && (
+                <button
+                onClick={() => setConfirmAction({ type: "leave" })}
+                style={{
+                    width: "100%", height: 42, borderRadius: 12,
+                    border: "1.5px solid #fecaca", background: "#fff1f1",
+                    color: "#ef4444", fontSize: 14, fontWeight: 600,
+                    cursor: "pointer", display: "flex",
+                    alignItems: "center", justifyContent: "center", gap: 8,
+                }}
+                >
+                <svg style={{ width: 16, height: 16 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                    d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+                Rời nhóm
+                </button>
+            )}
           </div>
         )}
-
-        {/* ── Nút hành động ── */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-          {/* Rời nhóm — chỉ thành viên thường */}
-          {!isOwner && (
-            <button
-              onClick={() => setConfirmAction({ type: "leave" })}
-              style={{
-                width: "100%",
-                height: 42,
-                borderRadius: 12,
-                border: "1.5px solid #fecaca",
-                background: "#fff1f1",
-                color: "#ef4444",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-              }}
-            >
-              <svg style={{ width: 16, height: 16 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-              Rời nhóm
-            </button>
-          )}
-
-          {/* Giải tán nhóm — chỉ trưởng nhóm */}
-          {isOwner && (
-            <button
-              onClick={() => setConfirmAction({ type: "dissolve" })}
-              style={{
-                width: "100%",
-                height: 42,
-                borderRadius: 12,
-                border: "1.5px solid #fecaca",
-                background: "#fff1f1",
-                color: "#ef4444",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-              }}
-            >
-              <svg style={{ width: 16, height: 16 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-              Giải tán nhóm
-            </button>
-          )}
-        </div>
       </div>
 
-      {/* ══ Modal xác nhận ══════════════════════════════════════════ */}
+      {/* ── File / Hình ảnh (giống ChatInfo) ── */}
+      <div style={{ padding: isMobile ? "14px 16px 20px" : "16px 18px 20px" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 18,
+            borderBottom: `1px solid ${UI.borderSoft}`,
+            marginBottom: 14,
+            overflowX: "auto",
+          }}
+        >
+          {["files", "images"].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              style={{
+                paddingBottom: 10,
+                background: "none",
+                border: "none",
+                borderBottom: activeTab === tab ? "2px solid #2563eb" : "2px solid transparent",
+                color: activeTab === tab ? "#2563eb" : "#64748b",
+                fontSize: 14,
+                fontWeight: activeTab === tab ? 700 : 500,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {tab === "files" ? "File đính kèm" : "Hình ảnh"}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {visibleItems.length === 0 ? (
+            <div style={{ fontSize: 13, color: UI.textMuted, padding: "8px 4px" }}>
+              {activeTab === "files" ? "Chưa có file đính kèm" : "Chưa có hình ảnh"}
+            </div>
+          ) : (
+            visibleItems.map((item) => {
+              const isImage = (item.fileType || "").startsWith("image/");
+              return (
+                <a
+                  key={item._id}
+                  href={item.fileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "8px 6px",
+                    borderRadius: 12,
+                    cursor: "pointer",
+                    textDecoration: "none",
+                    transition: "background 0.15s",
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = "#eff6ff"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                >
+                  {isImage ? (
+                    <img
+                      src={item.fileUrl}
+                      alt={item.fileName || item.content}
+                      style={{
+                        width: 40, height: 40, objectFit: "cover",
+                        borderRadius: 12, flexShrink: 0, border: "1px solid #dbeafe",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 40, height: 40, borderRadius: 12,
+                        background: "#eff6ff", display: "flex",
+                        alignItems: "center", justifyContent: "center",
+                        flexShrink: 0, color: "#2563eb", fontWeight: 700, fontSize: 12,
+                      }}
+                    >
+                      📎
+                    </div>
+                  )}
+                  <span
+                    style={{
+                      fontSize: 14, color: UI.text,
+                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                    }}
+                  >
+                    {item.fileName || item.content}
+                  </span>
+                </a>
+              );
+            })
+          )}
+        </div>
+
+        <button
+          style={{
+            width: "100%", marginTop: 16, height: 44,
+            borderRadius: 14, border: "1.5px solid #dbeafe",
+            background: "#eff6ff", color: "#2563eb",
+            fontSize: 14, fontWeight: 700, cursor: "pointer",
+          }}
+        >
+          Xem tất cả
+        </button>
+      </div>
+
+      {/* ── Modal xác nhận ── */}
       {confirmAction && (
         <div
           style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.35)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 9999,
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)",
+            display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999,
           }}
           onClick={() => setConfirmAction(null)}
         >
           <div
             style={{
-              background: "#fff",
-              borderRadius: 18,
-              padding: "28px 24px 22px",
-              width: 320,
-              boxShadow: "0 8px 32px rgba(0,0,0,0.14)",
+              background: "#fff", borderRadius: 18,
+              padding: "28px 24px 22px", width: 320,
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -409,9 +538,8 @@ const GroupChatInfo = ({
                 onClick={() => setConfirmAction(null)}
                 style={{
                   flex: 1, height: 40, borderRadius: 10,
-                  border: `1.5px solid ${UI.border}`,
-                  background: UI.softBg, color: UI.textSoft,
-                  fontSize: 14, fontWeight: 600, cursor: "pointer",
+                  border: `1.5px solid ${UI.border}`, background: UI.softBg,
+                  color: UI.textSoft, fontSize: 14, fontWeight: 600, cursor: "pointer",
                 }}
               >
                 Huỷ
@@ -420,8 +548,7 @@ const GroupChatInfo = ({
                 onClick={handleConfirm}
                 disabled={loading}
                 style={{
-                  flex: 1, height: 40, borderRadius: 10,
-                  border: "none",
+                  flex: 1, height: 40, borderRadius: 10, border: "none",
                   background: "#ef4444", color: "#fff",
                   fontSize: 14, fontWeight: 600, cursor: "pointer",
                   opacity: loading ? 0.7 : 1,
@@ -434,30 +561,20 @@ const GroupChatInfo = ({
         </div>
       )}
 
-      {/* ══ Modal thêm thành viên ═══════════════════════════════════ */}
+      {/* ── Modal thêm thành viên ── */}
       {showAddModal && (
         <div
           style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.35)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 9999,
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.35)",
+            display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999,
           }}
           onClick={() => { setShowAddModal(false); setSelectedToAdd([]); }}
         >
           <div
             style={{
-              background: "#fff",
-              borderRadius: 18,
-              padding: "24px 20px 20px",
-              width: 340,
-              maxHeight: "70vh",
-              display: "flex",
-              flexDirection: "column",
-              boxShadow: "0 8px 32px rgba(0,0,0,0.14)",
+              background: "#fff", borderRadius: 18,
+              padding: "24px 20px 20px", width: 340,
+              maxHeight: "70vh", display: "flex", flexDirection: "column",
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -482,14 +599,9 @@ const GroupChatInfo = ({
                         )
                       }
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        padding: "8px 6px",
-                        borderRadius: 10,
-                        cursor: "pointer",
+                        display: "flex", alignItems: "center", gap: 10,
+                        padding: "8px 6px", borderRadius: 10, cursor: "pointer",
                         background: checked ? "#f0fbf3" : "transparent",
-                        transition: "background 0.15s",
                       }}
                     >
                       <UserAvatar user={contact} size={36} />
@@ -498,14 +610,10 @@ const GroupChatInfo = ({
                       </span>
                       <div
                         style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: "50%",
+                          width: 20, height: 20, borderRadius: "50%",
                           border: `2px solid ${checked ? UI.green : UI.border}`,
                           background: checked ? UI.green : "#fff",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
+                          display: "flex", alignItems: "center", justifyContent: "center",
                           flexShrink: 0,
                         }}
                       >
@@ -526,9 +634,8 @@ const GroupChatInfo = ({
                 onClick={() => { setShowAddModal(false); setSelectedToAdd([]); }}
                 style={{
                   flex: 1, height: 40, borderRadius: 10,
-                  border: `1.5px solid ${UI.border}`,
-                  background: UI.softBg, color: UI.textSoft,
-                  fontSize: 14, fontWeight: 600, cursor: "pointer",
+                  border: `1.5px solid ${UI.border}`, background: UI.softBg,
+                  color: UI.textSoft, fontSize: 14, fontWeight: 600, cursor: "pointer",
                 }}
               >
                 Huỷ
@@ -537,11 +644,9 @@ const GroupChatInfo = ({
                 onClick={handleAddMembers}
                 disabled={!selectedToAdd.length || loading}
                 style={{
-                  flex: 1, height: 40, borderRadius: 10,
-                  border: "none",
+                  flex: 1, height: 40, borderRadius: 10, border: "none",
                   background: selectedToAdd.length ? UI.green : "#cfe8d5",
-                  color: "#fff",
-                  fontSize: 14, fontWeight: 600,
+                  color: "#fff", fontSize: 14, fontWeight: 600,
                   cursor: selectedToAdd.length ? "pointer" : "not-allowed",
                   opacity: loading ? 0.7 : 1,
                 }}
