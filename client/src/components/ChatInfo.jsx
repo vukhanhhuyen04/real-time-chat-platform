@@ -1,29 +1,18 @@
 import React from "react";
 import UserAvatar from "./UserAvatar";
 
-const ChatInfo = ({ selectedUser, UI, isMobile = false }) => {
+const ChatInfo = ({
+  selectedUser,
+  UI,
+  isMobile = false,
+  files = [],
+  images = [],
+}) => {
+  const [activeTab, setActiveTab] = React.useState("files");
+
   if (!selectedUser) return null;
 
-  const files = [
-    {
-      name: "Tài liệu dự án.pdf",
-      icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
-      color: "#e06868",
-      bg: "#fff1f1",
-    },
-    {
-      name: "Báo cáo tháng 3.docx",
-      icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
-      color: UI.greenDark,
-      bg: "#eef9ef",
-    },
-    {
-      name: "Demo video.mp4",
-      icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
-      color: UI.green,
-      bg: "#effbf2",
-    },
-  ];
+  const visibleItems = activeTab === "files" ? files : images;
 
   const actions = [
     {
@@ -79,7 +68,15 @@ const ChatInfo = ({ selectedUser, UI, isMobile = false }) => {
           {selectedUser.email}
         </p>
 
-        <div style={{ display: "flex", gap: 12, marginTop: 18, flexWrap: "wrap", justifyContent: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 12,
+            marginTop: 18,
+            flexWrap: "wrap",
+            justifyContent: "center",
+          }}
+        >
           {actions.map((btn) => (
             <button
               key={btn.title}
@@ -97,7 +94,12 @@ const ChatInfo = ({ selectedUser, UI, isMobile = false }) => {
                 cursor: "pointer",
               }}
             >
-              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg
+                style={{ width: 18, height: 18 }}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -120,80 +122,137 @@ const ChatInfo = ({ selectedUser, UI, isMobile = false }) => {
             overflowX: "auto",
           }}
         >
-          {["File đính kèm", "Hình ảnh"].map((tab, i) => (
-            <button
-              key={tab}
-              style={{
-                paddingBottom: 10,
-                background: "none",
-                border: "none",
-                borderBottom: i === 0 ? "2px solid #1a7a40" : "2px solid transparent",
-                color: i === 0 ? "#1a7a40" : "#8ab898",
-                fontSize: 14,
-                fontWeight: i === 0 ? 700 : 500,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {tab}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setActiveTab("files")}
+            style={{
+              paddingBottom: 10,
+              background: "none",
+              border: "none",
+              borderBottom:
+                activeTab === "files"
+                  ? "2px solid #2563eb"
+                  : "2px solid transparent",
+              color: activeTab === "files" ? "#2563eb" : "#64748b",
+              fontSize: 14,
+              fontWeight: activeTab === "files" ? 700 : 500,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            File đính kèm
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("images")}
+            style={{
+              paddingBottom: 10,
+              background: "none",
+              border: "none",
+              borderBottom:
+                activeTab === "images"
+                  ? "2px solid #2563eb"
+                  : "2px solid transparent",
+              color: activeTab === "images" ? "#2563eb" : "#64748b",
+              fontSize: 14,
+              fontWeight: activeTab === "images" ? 700 : 500,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Hình ảnh
+          </button>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {files.map((file) => (
+          {visibleItems.length === 0 ? (
             <div
-              key={file.name}
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "8px 6px",
-                borderRadius: 12,
-                cursor: "pointer",
-                transition: "background 0.15s",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = "#eff6ff";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = "transparent";
+                fontSize: 13,
+                color: UI.textMuted,
+                padding: "8px 4px",
               }}
             >
-              <div
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: file.bg,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <svg style={{ width: 18, height: 18, color: file.color }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={1.8}
-                    d={file.icon}
-                  />
-                </svg>
-              </div>
-              <span
-                style={{
-                  fontSize: 14,
-                  color: UI.text,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {file.name}
-              </span>
+              {activeTab === "files"
+                ? "Chưa có file đính kèm"
+                : "Chưa có hình ảnh"}
             </div>
-          ))}
+          ) : (
+            visibleItems.map((item) => {
+              const isImage = (item.fileType || "").startsWith("image/");
+
+              return (
+                <a
+                  key={item._id}
+                  href={item.fileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "8px 6px",
+                    borderRadius: 12,
+                    cursor: "pointer",
+                    transition: "background 0.15s",
+                    textDecoration: "none",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = "#eff6ff";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = "transparent";
+                  }}
+                >
+                  {isImage ? (
+                    <img
+                      src={item.fileUrl}
+                      alt={item.fileName || item.content}
+                      style={{
+                        width: 40,
+                        height: 40,
+                        objectFit: "cover",
+                        borderRadius: 12,
+                        flexShrink: 0,
+                        border: "1px solid #dbeafe",
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 12,
+                        background: "#eff6ff",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                        color: "#2563eb",
+                        fontWeight: 700,
+                        fontSize: 12,
+                      }}
+                    >
+                      📎
+                    </div>
+                  )}
+
+                  <span
+                    style={{
+                      fontSize: 14,
+                      color: UI.text,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {item.fileName || item.content}
+                  </span>
+                </a>
+              );
+            })
+          )}
         </div>
 
         <button

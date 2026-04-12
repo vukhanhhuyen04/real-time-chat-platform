@@ -247,7 +247,11 @@ const GroupChatInfo = ({
                   }}
                 >
                   <UserAvatar
-                    user={{ name: memberName, email: memberEmail }}
+                    user={
+                      typeof member === "object"
+                        ? member
+                        : { _id: memberId, name: memberName, email: memberEmail }
+                    }
                     size={36}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>

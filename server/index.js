@@ -9,6 +9,7 @@ import userRoutes from "./src/routes/users.routes.js";
 import setupSocket from "./src/socket.js";
 import contactRoutes from "./src/routes/ContactRoutes.js";
 import groupRoutes from "./src/routes/group.routes.js";
+import path from "path";
 
 dotenv.config();
 connectDB();
@@ -34,6 +35,7 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/contacts", contactRoutes);
 app.use("/api/groups", groupRoutes);
+app.use("/uploads", express.static(path.resolve("uploads")));
 
 app.get("/health", (req, res) => {
   res.json({ status: "OK", message: "Server is running" });

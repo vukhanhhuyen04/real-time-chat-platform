@@ -62,6 +62,15 @@ export const messageAPI = {
     });
     return response.data;
   },
+
+  sendFileMessage: async (receiverId, file) => {
+    const formData = new FormData();
+    formData.append("receiverId", receiverId);
+    formData.append("file", file);
+
+    const response = await api.post("/messages/file", formData);
+    return response.data;
+  },
 };
 
 export const authAPI = {

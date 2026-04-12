@@ -206,3 +206,84 @@ export async function getConversations(req, res) {
     });
   }
 }
+
+//gửi file
+export async function sendFileMessage(req, res) {
+  try {
+    const { receiverId } = req.body;
+    const senderId = req.user.id;
+
+    if (!receiverId) {
+      return res.status(400).json({
+        success: false,
+        message: "Thiếu người nhận",
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Không có file được gửi lên",
+      });
+    }
+
+    if (receiverId === senderId) {
+      return res.status(400).json({
+        success: false,
+        message: "Không thể tự gửi file cho chính mình",
+      });
+    }
+
+    const receiver = await User.findById(receiverId);
+    if (!receiver) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy người nhận",
+      });
+    }
+
+    const sender = await User.findById(senderId).select("friends");
+    if (!sender) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy người gửi",
+      });
+    }
+
+    const isFriend = sender.friends.some(
+      (friendId) => friendId.toString() === receiverId
+    );
+
+    if (!isFriend) {
+      return res.status(403).json({
+        success: false,
+        message: "Bạn phải kết bạn trước khi gửi file",
+      });
+    }
+
+    const message = await Message.create({
+      sender: senderId,
+      receiver: receiverId,
+      content: req.file.originalname,
+      messageType: "file",
+      fileName: req.file.originalname,
+      fileType: req.file.mimetype,
+      fileUrl: `/uploads/${req.file.filename}`,
+      status: "sent",
+    });
+
+    await message.populate("sender", "name email");
+    await message.populate("receiver", "name email");
+
+    return res.status(201).json({
+      success: true,
+      data: message,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi gửi file",
+      error: error.message,
+    });
+  }
+}
