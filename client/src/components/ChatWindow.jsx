@@ -71,6 +71,8 @@ const ChatWindow = ({
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [groupData, setGroupData] = useState(selectedGroup);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedFilePreview, setSelectedFilePreview] = useState("");             
 
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
@@ -163,8 +165,45 @@ const ChatWindow = ({
     }
   };
 
-  const handleSendMessage = (e) => {
+  const handleSendMessage = async (e) => {
     e.preventDefault();
+
+    // Ưu tiên gửi file nếu đang có file chờ gửi
+    if (selectedFile) {
+      if (isGroupChat) {
+        console.error("Hiện tại mới hỗ trợ gửi file ở chat cá nhân.");
+        return;
+      }
+
+      try {
+        const response = await messageAPI.sendFileMessage(selectedUser._id, selectedFile);
+        const newFileMessage = response?.data?.data || response?.data || response;
+
+        if (!newFileMessage?._id) {
+          console.error("Response gửi file không đúng format:", response);
+          return;
+        }
+
+        setMessages((prev) => {
+          if (prev.some((msg) => msg._id === newFileMessage._id)) return prev;
+          return [
+            ...prev,
+            { ...newFileMessage, status: newFileMessage.status || "sent" },
+          ];
+        });
+
+        setSelectedFile(null);
+        if (selectedFilePreview) {
+          URL.revokeObjectURL(selectedFilePreview);
+        }
+        setSelectedFilePreview("");
+        return;
+      } catch (error) {
+        console.error("Lỗi gửi file:", error);
+        return;
+      }
+    }
+
     const content = newMessage.trim();
     if (!content) return;
 
@@ -205,31 +244,41 @@ const ChatWindow = ({
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = async (e) => {
+  const handleFileChange = (e) => {
     const file = e.target.files?.[0];
-    if (!file || !selectedUser) return;
+    if (!file) return;
 
-    try {
-      const response = await messageAPI.sendFileMessage(selectedUser._id, file);
-
-      const newFileMessage =
-        response?.data?.data || response?.data || response;
-
-      if (!newFileMessage?._id) {
-        console.error("Response gửi file không đúng format:", response);
-        return;
-      }
-
-      setMessages((prev) => {
-        if (prev.some((msg) => msg._id === newFileMessage._id)) return prev;
-        return [...prev, { ...newFileMessage, status: newFileMessage.status || "sent" }];
-      });
-
-      e.target.value = "";
-    } catch (error) {
-      console.error("Lỗi gửi file:", error);
+    if (selectedFilePreview) {
+      URL.revokeObjectURL(selectedFilePreview);
     }
+
+    setSelectedFile(file);
+
+    if (file.type.startsWith("image/")) {
+      const previewUrl = URL.createObjectURL(file);
+      setSelectedFilePreview(previewUrl);
+    } else {
+      setSelectedFilePreview("");
+    }
+
+    e.target.value = "";
   };
+
+  const handleRemoveSelectedFile = () => {
+    setSelectedFile(null);
+    if (selectedFilePreview) {
+      URL.revokeObjectURL(selectedFilePreview);
+    }
+    setSelectedFilePreview("");
+  };
+
+  useEffect(() => {
+    return () => {
+      if (selectedFilePreview) {
+        URL.revokeObjectURL(selectedFilePreview);
+      }
+    };
+  }, [selectedFilePreview]);
 
   useEffect(() => {
     setGroupData(selectedGroup);
@@ -381,6 +430,7 @@ const ChatWindow = ({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
 
   const groupedMessages = messages.reduce((acc, msg, index) => {
     const dateKey = new Date(msg.createdAt).toDateString();
@@ -550,6 +600,8 @@ const ChatWindow = ({
             currentUser={currentUser}
             UI={UI}
             isMobile
+            files={documentMessages}
+            images={imageMessages}
             contacts={contacts}
             onGroupUpdated={handleGroupUpdated}
             onGroupLeft={handleGroupLeft}
@@ -610,6 +662,9 @@ const ChatWindow = ({
           emojiPickerRef={emojiPickerRef}
           inputRef={inputRef}
           fileInputRef={fileInputRef}
+          selectedFile={selectedFile}
+          selectedFilePreview={selectedFilePreview}
+          handleRemoveSelectedFile={handleRemoveSelectedFile}
           UI={UI}
         />
       </div>
@@ -651,6 +706,8 @@ const ChatWindow = ({
             selectedGroup={groupData || selectedGroup}
             currentUser={currentUser}
             UI={UI}
+            files={documentMessages}
+            images={imageMessages}
             contacts={contacts}
             onGroupUpdated={handleGroupUpdated}
             onGroupLeft={handleGroupLeft}

@@ -37,6 +37,8 @@ export async function sendMessage(req, res) {
   try {
     const { receiverId, content } = req.body;
     const senderId = req.user.id;
+    console.log("receiverId:", receiverId);
+    console.log("req.file:", req.file);
 
     if (!receiverId || !content?.trim()) {
       return res.status(400).json({

@@ -153,22 +153,52 @@ export default function ChatMessages({
                       }}
                     >
                       {msg.messageType === "file" ? (
-                        <a
+                        (msg.fileType || "").startsWith("image/") ? (
+                          <a
+                            href={getFileHref(msg)}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ display: "block", textDecoration: "none" }}
+                          >
+                            <img
+                              src={getFileHref(msg)}
+                              alt={msg.fileName || msg.content}
+                              style={{
+                                width: 220,
+                                maxWidth: "100%",
+                                borderRadius: 12,
+                                display: "block",
+                                border: isSent ? "1px solid rgba(255,255,255,0.25)" : "1px solid #dbeafe",
+                                marginBottom: 8,
+                              }}
+                            />
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: isSent ? "#eefbf2" : UI.textMuted,
+                              }}
+                            >
+                              {msg.fileName || msg.content}
+                            </div>
+                          </a>
+                        ) : (
+                          <a
                             href={getFileHref(msg)}
                             target="_blank"
                             rel="noreferrer"
                             style={{
-                            color: isSent ? "#fff" : "#2563eb",
-                            textDecoration: "underline",
-                            fontWeight: 600,
-                            wordBreak: "break-word",
+                              color: isSent ? "#fff" : "#2563eb",
+                              textDecoration: "underline",
+                              fontWeight: 600,
+                              wordBreak: "break-word",
                             }}
-                        >
+                          >
                             📎 {msg.fileName || msg.content}
-                        </a>
-                        ) : (
+                          </a>
+                        )
+                      ) : (
                         msg.content
-                        )}
+                      )}
                     </div>
                   </div>
 

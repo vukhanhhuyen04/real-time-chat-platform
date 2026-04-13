@@ -14,8 +14,13 @@ export default function ChatComposer({
   emojiPickerRef,
   inputRef,
   fileInputRef,
+  selectedFile,
+  selectedFilePreview,
+  handleRemoveSelectedFile,
   UI,
 }) {
+  const isImageFile = selectedFile?.type?.startsWith("image/");
+
   return (
     <div
       style={{
@@ -25,6 +30,127 @@ export default function ChatComposer({
         flexShrink: 0,
       }}
     >
+      {selectedFile && (
+        <div
+          style={{
+            marginBottom: 12,
+            padding: 10,
+            borderRadius: 14,
+            border: `1.5px solid ${UI.border}`,
+            background: UI.softBg,
+          }}
+        >
+          {isImageFile && selectedFilePreview ? (
+            <div style={{ position: "relative" }}>
+              <img
+                src={selectedFilePreview}
+                alt={selectedFile.name}
+                style={{
+                  width: 120,
+                  height: 120,
+                  objectFit: "cover",
+                  borderRadius: 12,
+                  display: "block",
+                  border: "1px solid #dbeafe",
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleRemoveSelectedFile}
+                title="Xoá file đã chọn"
+                style={{
+                  position: "absolute",
+                  top: 6,
+                  right: 6,
+                  width: 28,
+                  height: 28,
+                  borderRadius: "50%",
+                  border: "1px solid #fecaca",
+                  background: "#fff1f1",
+                  color: "#ef4444",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+              }}
+            >
+              <div
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  background: "#eff6ff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  color: "#2563eb",
+                  fontWeight: 700,
+                }}
+              >
+                📎
+              </div>
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: UI.title,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {selectedFile.name}
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: UI.textMuted,
+                    marginTop: 2,
+                  }}
+                >
+                  {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRemoveSelectedFile}
+                title="Xoá file đã chọn"
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: "50%",
+                  border: "1px solid #fecaca",
+                  background: "#fff1f1",
+                  color: "#ef4444",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <form onSubmit={handleSendMessage} className="flex items-center gap-2">
         <div style={{ position: "relative", flexShrink: 0 }} ref={emojiPickerRef}>
           <button
@@ -140,23 +266,23 @@ export default function ChatComposer({
 
         <button
           type="submit"
-          disabled={!newMessage.trim()}
+          disabled={!newMessage.trim() && !selectedFile}
           title="Gửi"
           style={{
             width: 42,
             height: 42,
             borderRadius: "50%",
             border: "none",
-            background: newMessage.trim()
+            background: newMessage.trim() || selectedFile
               ? "linear-gradient(100deg, #1a7a40 0%, #3dbd6b 60%, #96d400 100%)"
               : "#cfe8d5",
             color: "#fff",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            cursor: newMessage.trim() ? "pointer" : "not-allowed",
+            cursor: newMessage.trim() || selectedFile ? "pointer" : "not-allowed",
             flexShrink: 0,
-            boxShadow: newMessage.trim()
+            boxShadow: newMessage.trim() || selectedFile
               ? "0 4px 14px rgba(61,189,107,0.22)"
               : "none",
             transition: "all 0.2s",
