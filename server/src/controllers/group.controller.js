@@ -185,6 +185,71 @@ export async function sendGroupMessage(req, res) {
   }
 }
 
+export async function sendGroupFileMessage(req, res) {
+  try {
+    const { groupId } = req.params;
+    const currentUserId = req.user.id;
+
+    const group = await Group.findOne({
+      _id: groupId,
+      isDeleted: false,
+    });
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy nhóm",
+      });
+    }
+
+    const isMember = group.members.some(
+      (memberId) => memberId.toString() === currentUserId
+    );
+
+    if (!isMember) {
+      return res.status(403).json({
+        success: false,
+        message: "Bạn không phải thành viên của nhóm",
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Không có file được gửi lên",
+      });
+    }
+
+    const message = await GroupMessage.create({
+      group: groupId,
+      sender: currentUserId,
+      content: req.file.originalname,
+      messageType: "file",
+      fileName: req.file.originalname,
+      fileType: req.file.mimetype,
+      fileUrl: `/uploads/${req.file.filename}`,
+      status: "sent",
+    });
+
+    group.lastMessage = message._id;
+    await group.save();
+
+    const populatedMessage = await GroupMessage.findById(message._id)
+      .populate("sender", "name email");
+
+    return res.status(201).json({
+      success: true,
+      message: populatedMessage,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi khi gửi file nhóm",
+      error: error.message,
+    });
+  }
+}
+
 export async function addMembersToGroup(req, res) {
   try {
     const { groupId } = req.params;

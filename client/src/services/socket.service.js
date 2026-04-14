@@ -149,6 +149,30 @@ class SocketService {
   onGroupUpdated(callback) {
     this.socket?.on("group:updated", callback);
   }
+  
+  startGroupTyping(groupId) {
+    this.socket?.emit("group:typing:start", { groupId });
+  }
+
+  stopGroupTyping(groupId) {
+    this.socket?.emit("group:typing:stop", { groupId });
+  }
+
+  onGroupTypingShow(callback) {
+    this.socket?.on("group:typing:show", callback);
+  }
+
+  onGroupTypingHide(callback) {
+    this.socket?.on("group:typing:hide", callback);
+  }
+
+  offGroupTypingShow() {
+    this.socket?.off("group:typing:show");
+  }
+
+  offGroupTypingHide() {
+    this.socket?.off("group:typing:hide");
+  }
 }
 
 export default new SocketService();

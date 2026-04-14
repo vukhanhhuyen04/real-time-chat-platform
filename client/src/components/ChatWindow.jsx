@@ -65,6 +65,7 @@ const ChatWindow = ({
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [groupTypingUser, setGroupTypingUser] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
   const [showMobileInfo, setShowMobileInfo] = useState(false);
@@ -107,35 +108,27 @@ const ChatWindow = ({
 
       if (isGroupChat) {
         const response = await groupService.getGroupMessages(selectedGroup._id);
-        setMessages(
-          (response.data?.messages || []).map((msg) => ({
-            ...msg,
-            status: msg.status || "sent",
-          }))
-        );
+        const groupMessages = (response.data?.messages || []).map((msg) => ({
+          ...msg,
+          status: msg.status || "sent",
+        }));
+
+        setMessages(groupMessages);
         socketService.joinGroup(selectedGroup._id);
-        if (isGroupChat) {
-          const response = await groupService.getGroupMessages(selectedGroup._id);
-          const groupMessages = (response.data?.messages || []).map((msg) => ({
-            ...msg,
-            status: msg.status || "sent",
-          }));
-          setMessages(groupMessages);
-          socketService.joinGroup(selectedGroup._id);
 
-          // THÊM: mark tất cả tin nhắn chưa xem là đã xem
-          const unreadIds = groupMessages
-            .filter((msg) => {
-              const senderId = typeof msg.sender === "object" ? msg.sender._id : msg.sender;
-              return senderId !== currentUser.id && senderId !== currentUser._id;
-            })
-            .map((msg) => msg._id);
+        const unreadIds = groupMessages
+          .filter((msg) => {
+            const senderId =
+              typeof msg.sender === "object" ? msg.sender._id : msg.sender;
 
-          if (unreadIds.length > 0) {
-            socketService.markGroupMessagesAsRead(selectedGroup._id, unreadIds);
-          }
-          return;
+            return senderId !== currentUser.id && senderId !== currentUser._id;
+          })
+          .map((msg) => msg._id);
+
+        if (unreadIds.length > 0) {
+          socketService.markGroupMessagesAsRead(selectedGroup._id, unreadIds);
         }
+
         return;
       }
 
@@ -147,6 +140,7 @@ const ChatWindow = ({
         .filter((msg) => {
           const receiverId =
             typeof msg.receiver === "object" ? msg.receiver._id : msg.receiver;
+
           return (
             (receiverId === currentUser.id || receiverId === currentUser._id) &&
             msg.status !== "read"
@@ -170,14 +164,20 @@ const ChatWindow = ({
 
     // Ưu tiên gửi file nếu đang có file chờ gửi
     if (selectedFile) {
-      if (isGroupChat) {
-        console.error("Hiện tại mới hỗ trợ gửi file ở chat cá nhân.");
-        return;
-      }
-
       try {
-        const response = await messageAPI.sendFileMessage(selectedUser._id, selectedFile);
-        const newFileMessage = response?.data?.data || response?.data || response;
+        let response;
+
+        if (isGroupChat) {
+          response = await groupService.sendGroupFileMessage(selectedGroup._id, selectedFile);
+        } else {
+          response = await messageAPI.sendFileMessage(selectedUser._id, selectedFile);
+        }
+
+        const newFileMessage =
+          response?.data?.message ||
+          response?.data?.data ||
+          response?.data ||
+          response;
 
         if (!newFileMessage?._id) {
           console.error("Response gửi file không đúng format:", response);
@@ -222,9 +222,16 @@ const ChatWindow = ({
 
   const handleTyping = (e) => {
     setNewMessage(e.target.value);
-    if (isGroupChat) return;
 
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+
+    if (isGroupChat) {
+      socketService.startGroupTyping(selectedGroup._id);
+      typingTimeoutRef.current = setTimeout(() => {
+        socketService.stopGroupTyping(selectedGroup._id);
+      }, 1000);
+      return;
+    }
 
     socketService.startTyping(selectedUser._id);
     typingTimeoutRef.current = setTimeout(() => {
@@ -365,6 +372,22 @@ const ChatWindow = ({
       }
     });
 
+    socketService.onGroupMessageSent((data) => {
+      if (!selectedGroup) return;
+
+      const groupId =
+        typeof data.message.group === "object"
+          ? data.message.group._id
+          : data.message.group;
+
+      if (groupId === selectedGroup._id) {
+        setMessages((prev) => {
+          if (prev.some((msg) => msg._id === data.message._id)) return prev;
+          return [...prev, { ...data.message, status: data.message.status || "sent" }];
+        });
+      }
+    });
+
     socketService.onGroupMessageReadConfirmed((data) => {
       if (!selectedGroup || data.groupId !== selectedGroup._id) return;
 
@@ -382,6 +405,31 @@ const ChatWindow = ({
           return { ...msg, seenBy: [...currentSeenBy, memberInfo] };
         })
       );
+    });
+    //hiển thị typing dành cho group
+    socketService.onGroupTypingShow((data) => {
+      if (!selectedGroup || data.groupId !== selectedGroup._id) return;
+
+      if (
+        data.userId !== currentUser.id &&
+        data.userId !== currentUser._id
+      ) {
+        setGroupTypingUser({
+          userId: data.userId,
+          name: data.name || "Thành viên",
+        });
+      }
+    });
+
+    socketService.onGroupTypingHide((data) => {
+      if (!selectedGroup || data.groupId !== selectedGroup._id) return;
+
+      if (
+        data.userId !== currentUser.id &&
+        data.userId !== currentUser._id
+      ) {
+        setGroupTypingUser(null);
+      }
     });
 
     // THÊM: lắng nghe khi nhóm có thay đổi thành viên
@@ -406,6 +454,8 @@ const ChatWindow = ({
       socketService.off("message:read:confirmed");
       socketService.off("typing:show");
       socketService.off("typing:hide");
+      socketService.offGroupTypingShow();
+      socketService.offGroupTypingHide();
       socketService.offGroupMessageReceive();
       socketService.offGroupMessageSent();
       socketService.offGroupMessageReadConfirmed();
@@ -644,6 +694,7 @@ const ChatWindow = ({
           groupData={groupData}
           currentUser={currentUser}
           isTyping={isTyping}
+          groupTypingUser={groupTypingUser}
           messagesEndRef={messagesEndRef}
           formatTime={formatTime}
           UI={UI}
@@ -678,7 +729,7 @@ const ChatWindow = ({
             display: "flex",
             flexDirection: "column",
             flexShrink: 0,
-            overflowY: "auto",
+            overflow: "hidden",
           }}
         >
           <ChatInfo
@@ -699,7 +750,7 @@ const ChatWindow = ({
             display: "flex",
             flexDirection: "column",
             flexShrink: 0,
-            overflowY: "auto",
+            overflow: "hidden",
           }}
         >
           <GroupChatInfo

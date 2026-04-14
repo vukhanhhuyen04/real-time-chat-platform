@@ -38,6 +38,21 @@ const GroupChatInfo = ({
   const nonMembers = (contacts || []).filter((c) => !memberIds.includes(c._id));
 
   const visibleItems = activeTab === "files" ? files : images;
+  //thêm thời gian cho panel lưu trữ file
+  const sortedVisibleItems = [...visibleItems].sort(
+    (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+  );
+
+  const formatAttachmentTime = (timestamp) => {
+    if (!timestamp) return "";
+    return new Date(timestamp).toLocaleString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  };
 
   // ─── Thêm thành viên ───
   const handleAddMembers = async () => {
@@ -437,13 +452,22 @@ const GroupChatInfo = ({
           ))}
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {visibleItems.length === 0 ? (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            overflowY: "auto",
+            maxHeight: isMobile ? "none" : "420px",
+            paddingRight: 4,
+          }}
+        >
+          {sortedVisibleItems.length === 0 ? (
             <div style={{ fontSize: 13, color: UI.textMuted, padding: "8px 4px" }}>
               {activeTab === "files" ? "Chưa có file đính kèm" : "Chưa có hình ảnh"}
             </div>
           ) : (
-            visibleItems.map((item) => {
+            sortedVisibleItems.map((item) => {
               const isImage = (item.fileType || "").startsWith("image/");
               return (
                 <a
@@ -485,21 +509,37 @@ const GroupChatInfo = ({
                       📎
                     </div>
                   )}
-                  <span
-                    style={{
-                      fontSize: 14, color: UI.text,
-                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                    }}
-                  >
-                    {item.fileName || item.content}
-                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 700,
+                        color: UI.title,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {item.fileName || item.content}
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: UI.textMuted,
+                        marginTop: 2,
+                      }}
+                    >
+                      {formatAttachmentTime(item.createdAt)}
+                    </div>
+                  </div>
                 </a>
               );
             })
           )}
         </div>
 
-        <button
+        {/* <button
           style={{
             width: "100%", marginTop: 16, height: 44,
             borderRadius: 14, border: "1.5px solid #dbeafe",
@@ -508,7 +548,7 @@ const GroupChatInfo = ({
           }}
         >
           Xem tất cả
-        </button>
+        </button> */}
       </div>
 
       {/* ── Modal xác nhận ── */}

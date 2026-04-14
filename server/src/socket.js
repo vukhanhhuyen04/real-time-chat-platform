@@ -25,6 +25,7 @@ function setupSocket(server) {
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       socket.userId = decoded.userId;
+      socket.userName = decoded.name || decoded.userName || "Thành viên";
 
       next();
     } catch (error) {
@@ -222,7 +223,7 @@ function setupSocket(server) {
           group: groupId,
           sender: socket.userId,
           content: content.trim(),
-          type: "text",
+          messageType: "text",
           status: "sent",
         });
 
@@ -245,6 +246,59 @@ function setupSocket(server) {
         socket.emit("message:error", {
           error: error.message,
         });
+      }
+    });
+    //typing for group
+    socket.on("group:typing:start", async ({ groupId }) => {
+      try {
+        if (!groupId) return;
+
+        const group = await Group.findOne({
+          _id: groupId,
+          isDeleted: false,
+        });
+
+        if (!group) return;
+
+        const isMember = group.members.some(
+          (memberId) => memberId.toString() === socket.userId
+        );
+
+        if (!isMember) return;
+
+        socket.to(`group:${groupId}`).emit("group:typing:show", {
+          groupId,
+          userId: socket.userId,
+          name: socket.userName || "Thành viên",
+        });
+      } catch (error) {
+        console.error("group:typing:start error:", error.message);
+      }
+    });
+
+    socket.on("group:typing:stop", async ({ groupId }) => {
+      try {
+        if (!groupId) return;
+
+        const group = await Group.findOne({
+          _id: groupId,
+          isDeleted: false,
+        });
+
+        if (!group) return;
+
+        const isMember = group.members.some(
+          (memberId) => memberId.toString() === socket.userId
+        );
+
+        if (!isMember) return;
+
+        socket.to(`group:${groupId}`).emit("group:typing:hide", {
+          groupId,
+          userId: socket.userId,
+        });
+      } catch (error) {
+        console.error("group:typing:stop error:", error.message);
       }
     });
 

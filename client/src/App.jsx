@@ -322,10 +322,10 @@ function App() {
                   padding: "12px 0",
                   border: "none",
                   borderBottom: activeTab === tab
-                    ? "2.5px solid #1a7a40"
+                    ? "2.5px solid #2563eb"
                     : "2.5px solid transparent",
                   background: "transparent",
-                  color: activeTab === tab ? "#1a7a40" : "#8ab898",
+                  color: activeTab === tab ? "#2563eb" : "#64748b",
                   cursor: "pointer",
                   fontWeight: 600,
                   fontSize: 14,

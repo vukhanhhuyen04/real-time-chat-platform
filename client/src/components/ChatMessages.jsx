@@ -8,10 +8,35 @@ import {
 } from "./ChatWindowParts";
 
 const getFileHref = (msg) => {
-                if (!msg.fileUrl) return "#";
-                if (msg.fileUrl.startsWith("http")) return msg.fileUrl;
-                return msg.fileUrl;
-                };
+  if (!msg.fileUrl) return "#";
+  if (msg.fileUrl.startsWith("http")) return msg.fileUrl;
+  return msg.fileUrl;
+};
+
+const TypingRow = ({ user, UI }) => (
+  <div className="flex mb-3 justify-start">
+    <div style={{ marginRight: 8, alignSelf: "flex-end", flexShrink: 0 }}>
+      <UserAvatar user={user} size={32} />
+    </div>
+
+    <div className="max-w-[78%] sm:max-w-sm lg:max-w-md flex flex-col items-start">
+      <div
+        style={{
+          padding: "10px 14px",
+          borderRadius: "18px 18px 18px 6px",
+          background: "#e5e5e5",
+          color: UI.title,
+          border: "none",
+          boxShadow: "0 2px 8px rgba(56,130,40,0.05)",
+          minWidth: 60,
+        }}
+      >
+        <TypingIndicator UI={UI} />
+      </div>
+    </div>
+  </div>
+);
+
 export default function ChatMessages({
   loading,
   messages,
@@ -22,6 +47,7 @@ export default function ChatMessages({
   groupData,
   currentUser,
   isTyping,
+  groupTypingUser,
   messagesEndRef,
   formatTime,
   UI,
@@ -158,27 +184,43 @@ export default function ChatMessages({
                             href={getFileHref(msg)}
                             target="_blank"
                             rel="noreferrer"
-                            style={{ display: "block", textDecoration: "none" }}
+                            style={{
+                              display: "block",
+                              textDecoration: "none",
+                              color: "inherit",
+                            }}
                           >
-                            <img
-                              src={getFileHref(msg)}
-                              alt={msg.fileName || msg.content}
-                              style={{
-                                width: 220,
-                                maxWidth: "100%",
-                                borderRadius: 12,
-                                display: "block",
-                                border: isSent ? "1px solid rgba(255,255,255,0.25)" : "1px solid #dbeafe",
-                                marginBottom: 8,
-                              }}
-                            />
                             <div
                               style={{
-                                fontSize: 12,
-                                color: isSent ? "#eefbf2" : UI.textMuted,
+                                width: 240,
+                                maxWidth: "100%",
                               }}
                             >
-                              {msg.fileName || msg.content}
+                              <img
+                                src={getFileHref(msg)}
+                                alt={msg.fileName || msg.content}
+                                style={{
+                                  width: "100%",
+                                  borderRadius: 14,
+                                  display: "block",
+                                  border: isSent
+                                    ? "1px solid rgba(255,255,255,0.22)"
+                                    : "1px solid #dbeafe",
+                                  marginBottom: 8,
+                                  objectFit: "cover",
+                                }}
+                              />
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color: isSent ? "#eefbf2" : UI.textMuted,
+                                  whiteSpace: "nowrap",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                }}
+                              >
+                                {msg.fileName || msg.content}
+                              </div>
                             </div>
                           </a>
                         ) : (
@@ -187,13 +229,62 @@ export default function ChatMessages({
                             target="_blank"
                             rel="noreferrer"
                             style={{
-                              color: isSent ? "#fff" : "#2563eb",
-                              textDecoration: "underline",
-                              fontWeight: 600,
-                              wordBreak: "break-word",
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 12,
+                              minWidth: 220,
+                              maxWidth: 320,
+                              padding: "10px 12px",
+                              borderRadius: 14,
+                              textDecoration: "none",
+                              background: isSent ? "rgba(255,255,255,0.14)" : "#f8fafc",
+                              border: isSent
+                                ? "1px solid rgba(255,255,255,0.18)"
+                                : "1px solid #dbeafe",
+                              color: isSent ? "#fff" : UI.title,
                             }}
                           >
-                            📎 {msg.fileName || msg.content}
+                            <div
+                              style={{
+                                width: 42,
+                                height: 42,
+                                borderRadius: 12,
+                                background: isSent ? "rgba(255,255,255,0.16)" : "#eff6ff",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                flexShrink: 0,
+                                fontSize: 18,
+                              }}
+                            >
+                              📎
+                            </div>
+
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div
+                                style={{
+                                  fontSize: 14,
+                                  fontWeight: 700,
+                                  lineHeight: 1.35,
+                                  whiteSpace: "nowrap",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  color: isSent ? "#fff" : UI.title,
+                                }}
+                              >
+                                {msg.fileName || msg.content}
+                              </div>
+
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  marginTop: 2,
+                                  color: isSent ? "#eefbf2" : UI.textMuted,
+                                }}
+                              >
+                                Tệp đính kèm
+                              </div>
+                            </div>
                           </a>
                         )
                       ) : (
@@ -228,7 +319,20 @@ export default function ChatMessages({
             );
           })}
 
-          {!isGroupChat && isTyping && <TypingIndicator UI={UI} />}
+          {!isGroupChat && isTyping && (
+            <TypingRow
+              user={selectedUser}
+              UI={UI}
+            />
+          )}
+
+          {isGroupChat && groupTypingUser && (
+            <TypingRow
+              user={{ name: groupTypingUser.name }}
+              UI={UI}
+            />
+          )}
+
           <div ref={messagesEndRef} />
         </>
       )}

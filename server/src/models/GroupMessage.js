@@ -17,20 +17,37 @@ const groupMessageSchema = new mongoose.Schema(
       default: "",
       trim: true,
     },
-    type: {
+    messageType: {
       type: String,
-      enum: ["text"],
+      enum: ["text", "file"],
       default: "text",
     },
+    fileUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    fileName: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    fileType: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     status: {
-        type: String,
-        enum: ["sent", "read"],
-        default: "sent",
-        },
-    seenBy: {
+      type: String,
+      enum: ["sent", "read"],
+      default: "sent",
+    },
+    seenBy: [
+      {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
-    },
+      },
+    ],
   },
   { timestamps: true }
 );

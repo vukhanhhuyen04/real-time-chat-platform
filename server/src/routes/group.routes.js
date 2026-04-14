@@ -1,9 +1,11 @@
 import express from "express";
+import upload from "../middlewares/upload.middleware.js";
 import {
   createGroup,
   getMyGroups,
   getGroupMessages,
   sendGroupMessage,
+  sendGroupFileMessage,
   addMembersToGroup,
   removeMemberFromGroup,
   leaveGroup,
@@ -18,6 +20,7 @@ router.post("/", requireAuth, createGroup);
 router.get("/", requireAuth, getMyGroups);
 router.get("/:groupId/messages", requireAuth, getGroupMessages);
 router.post("/:groupId/messages", requireAuth, sendGroupMessage);
+router.post("/:groupId/messages/file", requireAuth, upload.single("file"), sendGroupFileMessage);
 router.put("/:groupId/add-members", requireAuth, addMembersToGroup);
 router.put("/:groupId/remove-member", requireAuth, removeMemberFromGroup);
 router.put("/:groupId/leave", requireAuth, leaveGroup);

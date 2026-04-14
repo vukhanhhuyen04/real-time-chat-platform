@@ -14,6 +14,21 @@ const ChatInfo = ({
 
   const visibleItems = activeTab === "files" ? files : images;
 
+  const sortedVisibleItems = [...visibleItems].sort(
+    (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+  );
+
+  const formatAttachmentTime = (timestamp) => {
+    if (!timestamp) return "";
+    return new Date(timestamp).toLocaleString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  };
+
   const actions = [
     {
       title: "Gọi thoại",
@@ -165,8 +180,8 @@ const ChatInfo = ({
           </button>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {visibleItems.length === 0 ? (
+        <div style={{display: "flex", flexDirection: "column", gap: 10, overflowY: "auto", maxHeight: isMobile ? "none" : "420px", paddingRight: 4,}}>
+          {sortedVisibleItems.length === 0 ? (
             <div
               style={{
                 fontSize: 13,
@@ -179,7 +194,7 @@ const ChatInfo = ({
                 : "Chưa có hình ảnh"}
             </div>
           ) : (
-            visibleItems.map((item) => {
+            sortedVisibleItems.map((item) => {
               const isImage = (item.fileType || "").startsWith("image/");
 
               return (
@@ -238,24 +253,37 @@ const ChatInfo = ({
                     </div>
                   )}
 
-                  <span
-                    style={{
-                      fontSize: 14,
-                      color: UI.text,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {item.fileName || item.content}
-                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 700,
+                        color: UI.title,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {item.fileName || item.content}
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: UI.textMuted,
+                        marginTop: 2,
+                      }}
+                    >
+                      {formatAttachmentTime(item.createdAt)}
+                    </div>
+                  </div>
                 </a>
               );
             })
           )}
         </div>
 
-        <button
+        {/* <button
           style={{
             width: "100%",
             marginTop: 16,
@@ -270,7 +298,7 @@ const ChatInfo = ({
           }}
         >
           Xem tất cả
-        </button>
+        </button> */}
       </div>
     </div>
   );
