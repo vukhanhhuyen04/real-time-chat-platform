@@ -6,6 +6,8 @@ export default function ChatHeader({
   selectedUser,
   selectedGroup,
   groupData,
+  currentUser,
+  onlineUserIds = [],
   isGroupChat,
   isMobile,
   isTablet,
@@ -17,6 +19,24 @@ export default function ChatHeader({
   onBack,
   UI,
 }) {
+  const selectedUserId = selectedUser?._id || selectedUser?.id;
+  const isDirectUserOnline =
+    !!selectedUserId && onlineUserIds.includes(selectedUserId);
+
+  const myId = currentUser?.id || currentUser?._id;
+
+  const otherMembers = (groupData?.members || selectedGroup?.members || []).filter(
+    (member) => {
+      const memberId = typeof member === "object" ? member._id : member;
+      return memberId !== myId;
+    }
+  );
+
+  const isAnyGroupMemberOnline = otherMembers.some((member) => {
+    const memberId = typeof member === "object" ? member._id : member;
+    return onlineUserIds.includes(memberId);
+  });
+
   return (
     <div
       style={{
@@ -53,11 +73,14 @@ export default function ChatHeader({
       )}
 
       {isGroupChat ? (
-        <GroupAvatar name={groupData?.name || selectedGroup?.name} size={42} />
+        <div style={{ position: "relative" }}>
+          <GroupAvatar name={groupData?.name || selectedGroup?.name} size={42} />
+          <OnlineDot online={isAnyGroupMemberOnline} UI={UI} />
+        </div>
       ) : (
         <div style={{ position: "relative" }}>
           <UserAvatar user={selectedUser} size={42} />
-          <OnlineDot online UI={UI} />
+          <OnlineDot online={isDirectUserOnline} UI={UI} />
         </div>
       )}
 
@@ -82,14 +105,18 @@ export default function ChatHeader({
         <p
           style={{
             fontSize: 12,
-            color: UI.green,
+            color: isGroupChat
+              ? (isAnyGroupMemberOnline ? UI.green : UI.textMuted)
+              : (isDirectUserOnline ? UI.green : UI.textMuted),
             fontWeight: 600,
             margin: "3px 0 0",
           }}
         >
           {isGroupChat
-            ? `${groupData?.members?.length || selectedGroup?.members?.length || 0} thành viên`
-            : "Đang hoạt động"}
+            ? (isAnyGroupMemberOnline
+                ? "Có thành viên đang hoạt động"
+                : "Không ai đang hoạt động")
+            : (isDirectUserOnline ? "Đang hoạt động" : "Không hoạt động")}
         </p>
       </div>
 

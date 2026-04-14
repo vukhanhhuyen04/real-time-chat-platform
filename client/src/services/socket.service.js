@@ -45,6 +45,30 @@ class SocketService {
     this.socket?.on("message:receive", callback);
   }
 
+  onUserOnline(callback) {
+    this.socket?.on("user:online", callback);
+  }
+
+  onUserOffline(callback) {
+    this.socket?.on("user:offline", callback);
+  }
+
+  offUserOnline() {
+    this.socket?.off("user:online");
+  }
+
+  offUserOffline() {
+    this.socket?.off("user:offline");
+  }
+
+  onOnlineUsers(callback) {
+    this.socket?.on("users:online:list", callback);
+  }
+
+  offOnlineUsers() {
+    this.socket?.off("users:online:list");
+  }
+
   onMessageSent(callback) {
     this.socket?.on("message:sent", callback);
   }

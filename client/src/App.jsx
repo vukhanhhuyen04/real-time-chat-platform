@@ -23,24 +23,56 @@ function App() {
 
   // ── Khởi tạo: lấy token + connect socket ──────────────────────────────────
   useEffect(() => {
-    const token = localStorage.getItem("token");
     const savedUser = localStorage.getItem("user");
 
-    if (token && savedUser) {
+    if (savedUser) {
       try {
         const user = JSON.parse(savedUser);
         setCurrentUser(user);
-        socketService.connect(token);
       } catch (error) {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
       }
     }
+  }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+
+    if (currentUser && token) {
+      socketService.connect(token);
+    }
 
     return () => {
       socketService.disconnect();
     };
-  }, []);
+  }, [currentUser]);
+
+  //hiển thị người dùng onl/off
+  useEffect(() => {
+    if (!currentUser) return;
+
+    socketService.onOnlineUsers(({ userIds = [] }) => {
+      setOnlineUserIds(userIds);
+    });
+
+    socketService.onUserOnline(({ userId }) => {
+      setOnlineUserIds((prev) => {
+        if (prev.includes(userId)) return prev;
+        return [...prev, userId];
+      });
+    });
+
+    socketService.onUserOffline(({ userId }) => {
+      setOnlineUserIds((prev) => prev.filter((id) => id !== userId));
+    });
+
+    return () => {
+      socketService.offOnlineUsers();
+      socketService.offUserOnline();
+      socketService.offUserOffline();
+    };
+  }, [currentUser]);
 
   // ── Lắng nghe resize ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -137,7 +169,6 @@ function App() {
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
       setCurrentUser(data.user);
-      socketService.connect(data.token);
       return;
     }
 
@@ -371,6 +402,7 @@ function App() {
             selectedGroup={selectedGroup}
             currentUser={currentUser}
             contacts={contacts}
+            onlineUserIds={onlineUserIds}
             onGroupLeft={handleGroupLeft}
             onGroupDissolved={handleGroupDissolved}
             isMobile={isMobile}

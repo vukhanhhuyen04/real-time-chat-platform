@@ -56,6 +56,7 @@ const ChatWindow = ({
   selectedGroup,
   currentUser,
   contacts = [],
+  onlineUserIds = [],
   onGroupLeft,
   onGroupDissolved,
   isMobile = false,
@@ -672,6 +673,8 @@ const ChatWindow = ({
           selectedUser={selectedUser}
           selectedGroup={selectedGroup}
           groupData={groupData}
+          currentUser={currentUser}
+          onlineUserIds={onlineUserIds}
           isGroupChat={isGroupChat}
           isMobile={isMobile}
           isTablet={isTablet}

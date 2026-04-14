@@ -38,6 +38,10 @@ function setupSocket(server) {
 
     onlineUsers.set(socket.userId, socket.id);
 
+    socket.emit("users:online:list", {
+      userIds: Array.from(onlineUsers.keys()),
+    });
+
     io.emit("user:online", { userId: socket.userId });
 
     socket.on("message:send", async (data) => {

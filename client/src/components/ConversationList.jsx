@@ -447,6 +447,17 @@ const ConversationList = ({
 
                 {groups.map((group) => {
                   const isActive = selectedGroup?._id === group._id;
+                  const myId = currentUser?._id || currentUser?.id;
+
+                  const otherMembers = (group.members || []).filter((member) => {
+                    const memberId = typeof member === "object" ? member._id : member;
+                    return memberId !== myId;
+                  });
+
+                  const isGroupOnline = otherMembers.some((member) => {
+                    const memberId = typeof member === "object" ? member._id : member;
+                    return onlineUserIds.includes(memberId);
+                  });
 
                   return (
                     <div
@@ -467,8 +478,15 @@ const ConversationList = ({
                           : "border-transparent hover:bg-slate-50"
                       }`}
                     >
-                      <div className="w-12 h-12 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-base flex-shrink-0">
-                        {getGroupInitial(group.name)}
+                      <div className="relative flex-shrink-0">
+                        <div className="w-12 h-12 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-base">
+                          {getGroupInitial(group.name)}
+                        </div>
+                        <span
+                          className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${
+                            isGroupOnline ? "bg-emerald-400" : "bg-slate-300"
+                          }`}
+                        />
                       </div>
 
                       <div className="flex-1 min-w-0">
