@@ -41,7 +41,8 @@ app.get("/health", (req, res) => {
   res.json({ status: "OK", message: "Server is running" });
 });
 
-setupSocket(server);
+const io = setupSocket(server);
+app.set("io", io);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, "0.0.0.0", () => {

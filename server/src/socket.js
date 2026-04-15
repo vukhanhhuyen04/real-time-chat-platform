@@ -38,6 +38,12 @@ function setupSocket(server) {
 
     onlineUsers.set(socket.userId, socket.id);
 
+    socket.join(`user:${socket.userId}`);
+    console.log(`User ${socket.userId} joined room user:${socket.userId}`); 
+
+    socket.join(`user:${socket.userId}`);
+    console.log(`User ${socket.userId} joined room user:${socket.userId}`);
+
     socket.emit("users:online:list", {
       userIds: Array.from(onlineUsers.keys()),
     });

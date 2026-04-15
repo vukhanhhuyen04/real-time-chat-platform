@@ -32,6 +32,18 @@ export async function createGroup(req, res) {
       .populate("owner", "name email")
       .populate("members", "name email");
 
+        const io = req.app.get("io");
+
+        const allMemberIds = populatedGroup.members.map((member) =>
+        String(member._id || member)
+        );
+
+        allMemberIds.forEach((memberId) => {
+        io.to(`user:${memberId}`).emit("group:created", {
+            group: populatedGroup,
+        });
+        });
+
     return res.status(201).json({
       success: true,
       message: "Tạo nhóm thành công",
@@ -310,6 +322,15 @@ export async function removeMemberFromGroup(req, res) {
       });
     }
 
+    // Chỉ trưởng nhóm mới được xóa thành viên
+    if (group.owner.toString() !== currentUserId) {
+      return res.status(403).json({
+        success: false,
+        message: "Chỉ trưởng nhóm mới được xóa thành viên",
+      });
+    }
+
+    // Không cho xóa trưởng nhóm
     if (memberId === group.owner.toString()) {
       return res.status(400).json({
         success: false,
@@ -317,15 +338,61 @@ export async function removeMemberFromGroup(req, res) {
       });
     }
 
+    // Kiểm tra người bị xóa có thuộc nhóm không
+    const isTargetMember = group.members.some(
+      (id) => id.toString() === memberId
+    );
+
+    if (!isTargetMember) {
+      return res.status(400).json({
+        success: false,
+        message: "Người này không thuộc nhóm",
+      });
+    }
+
+    // Xóa thành viên
     group.members = group.members.filter(
       (id) => id.toString() !== memberId
     );
+
+    const io = req.app.get("io");
+
+    // Nếu chỉ còn 1 thành viên thì tự động giải tán nhóm
+    if (group.members.length === 1) {
+      const remainingUserId = group.members[0].toString();
+
+      group.isDeleted = true;
+      await group.save();
+
+      io.to(`user:${memberId}`).emit("group:removed", {
+        groupId: group._id,
+      });
+
+      io.to(`user:${remainingUserId}`).emit("group:dissolved", {
+        groupId: group._id,
+      });
+
+      return res.json({
+        success: true,
+        message: "Đã xóa thành viên. Nhóm chỉ còn 1 người nên đã tự động giải tán",
+        autoDissolved: true,
+        groupId: group._id,
+      });
+    }
 
     await group.save();
 
     const updatedGroup = await Group.findById(groupId)
       .populate("owner", "name email")
       .populate("members", "name email");
+
+    io.to(`user:${memberId}`).emit("group:removed", {
+      groupId: group._id,
+    });
+
+    io.to(`group:${group._id}`).emit("group:updated", {
+      groupId: group._id,
+    });
 
     return res.json({
       success: true,
@@ -355,6 +422,7 @@ export async function leaveGroup(req, res) {
       });
     }
 
+    // Trưởng nhóm vẫn giữ rule cũ: chưa cho rời
     if (group.owner.toString() === currentUserId) {
       return res.status(400).json({
         success: false,
@@ -362,11 +430,55 @@ export async function leaveGroup(req, res) {
       });
     }
 
+    const isMember = group.members.some(
+      (id) => id.toString() === currentUserId
+    );
+
+    if (!isMember) {
+      return res.status(400).json({
+        success: false,
+        message: "Bạn không thuộc nhóm này",
+      });
+    }
+
     group.members = group.members.filter(
       (id) => id.toString() !== currentUserId
     );
 
+    const io = req.app.get("io");
+
+    // Nếu chỉ còn 1 thành viên thì tự động giải tán nhóm
+    if (group.members.length === 1) {
+      const remainingUserId = group.members[0].toString();
+
+      group.isDeleted = true;
+      await group.save();
+
+      io.to(`user:${currentUserId}`).emit("group:removed", {
+        groupId: group._id,
+      });
+
+      io.to(`user:${remainingUserId}`).emit("group:dissolved", {
+        groupId: group._id,
+      });
+
+      return res.json({
+        success: true,
+        message: "Rời nhóm thành công. Nhóm chỉ còn 1 người nên đã tự động giải tán",
+        autoDissolved: true,
+        groupId: group._id,
+      });
+    }
+
     await group.save();
+
+    io.to(`user:${currentUserId}`).emit("group:removed", {
+      groupId: group._id,
+    });
+
+    io.to(`group:${group._id}`).emit("group:updated", {
+      groupId: group._id,
+    });
 
     return res.json({
       success: true,

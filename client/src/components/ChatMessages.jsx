@@ -306,13 +306,40 @@ export default function ChatMessages({
                     <span style={{ fontSize: 11, color: UI.textMuted }}>
                       {formatTime(msg.createdAt)}
                     </span>
-                    {isSent && (
-                      <ReadStatus
-                        status={msg.status || "sent"}
-                        isGroupChat={isGroupChat}
-                        seenBy={msg.seenBy || []}
-                      />
-                    )}
+
+                    {isSent &&
+                      (() => {
+                        const myId = currentUser?._id || currentUser?.id;
+
+                        const seenByOthers = (msg.seenBy || []).filter((user) => {
+                          const userId = typeof user === "object" ? user._id : user;
+                          return userId !== myId;
+                        });
+
+                        if (isGroupChat) {
+                          return (
+                            <span style={{ fontSize: 11, color: UI.textMuted }}>
+                              {seenByOthers.length > 0
+                                ? `Đã xem bởi: ${seenByOthers
+                                    .map((user) =>
+                                      typeof user === "object"
+                                        ? user.name || "Thành viên"
+                                        : "Thành viên"
+                                    )
+                                    .join(", ")}`
+                                : "Đã gửi"}
+                            </span>
+                          );
+                        }
+
+                        return (
+                          <ReadStatus
+                            status={msg.status || "sent"}
+                            isGroupChat={isGroupChat}
+                            seenBy={msg.seenBy || []}
+                          />
+                        );
+                      })()}
                   </div>
                 </div>
               </div>

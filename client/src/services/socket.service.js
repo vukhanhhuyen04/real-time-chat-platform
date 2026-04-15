@@ -197,6 +197,16 @@ class SocketService {
   offGroupTypingHide() {
     this.socket?.off("group:typing:hide");
   }
+
+  onGroupCreated(callback) {
+    if (!this.socket) return;
+    this.socket.on("group:created", callback);
+  }
+
+  offGroupCreated() {
+    if (!this.socket) return;
+    this.socket.off("group:created");
+  }
 }
 
 export default new SocketService();

@@ -117,12 +117,18 @@ const ChatWindow = ({
         setMessages(groupMessages);
         socketService.joinGroup(selectedGroup._id);
 
+        const myId = currentUser?._id || currentUser?.id;
+
         const unreadIds = groupMessages
           .filter((msg) => {
             const senderId =
               typeof msg.sender === "object" ? msg.sender._id : msg.sender;
 
-            return senderId !== currentUser.id && senderId !== currentUser._id;
+            const seenIds = (msg.seenBy || []).map((user) =>
+              typeof user === "object" ? user._id : user
+            );
+
+            return senderId !== myId && !seenIds.includes(myId);
           })
           .map((msg) => msg._id);
 
@@ -295,6 +301,18 @@ const ChatWindow = ({
 
   useEffect(() => {
     if (!activeChat) return;
+
+    setNewMessage("");
+    setIsTyping(false);
+    setGroupTypingUser(null);
+    setShowEmojiPicker(false);
+
+    if (selectedFilePreview) {
+      URL.revokeObjectURL(selectedFilePreview);
+    }
+    setSelectedFile(null);
+    setSelectedFilePreview("");
+
     loadChatHistory();
     inputRef.current?.focus();
     setShowMobileInfo(false);
@@ -363,11 +381,18 @@ const ChatWindow = ({
           return [...prev, data.message];
         });
 
+        const myId = currentUser?._id || currentUser?.id;
+
         const senderId =
           typeof data.message.sender === "object"
             ? data.message.sender._id
             : data.message.sender;
-        if (senderId !== currentUser.id && senderId !== currentUser._id) {
+
+        const seenIds = (data.message.seenBy || []).map((user) =>
+          typeof user === "object" ? user._id : user
+        );
+
+        if (senderId !== myId && !seenIds.includes(myId)) {
           socketService.markGroupMessagesAsRead(selectedGroup._id, [data.message._id]);
         }
       }

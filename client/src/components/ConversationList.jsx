@@ -74,6 +74,23 @@ const ConversationList = ({
       });
     });
 
+    socketService.onGroupCreated(async ({ group }) => {
+      setGroups((prev) => {
+        const exists = prev.some((item) => item._id === group._id);
+        if (exists) return prev;
+
+        return [
+          {
+            ...group,
+            unreadCount: 0,
+          },
+          ...prev,
+        ];
+      });
+
+      await loadGroups();
+    });
+
     socketService.onMessageSent((data) => {
       const message = data.message;
       const receiver =
@@ -141,6 +158,7 @@ const ConversationList = ({
       socketService.off("message:receive");
       socketService.off("message:sent");
       socketService.offGroupMessageReceive();
+      socketService.offGroupCreated();
     };
   }, [selectedUser, selectedGroup]);
 
