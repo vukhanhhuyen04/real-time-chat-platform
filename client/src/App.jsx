@@ -7,6 +7,7 @@ import { authAPI } from "./services/api.services";
 import Contacts from "./components/Contacts";
 import UserAvatar from "./components/UserAvatar";
 import api from "./services/api.services";
+import FriendsList from "./components/FriendList";
 
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -388,7 +389,7 @@ function App() {
                 onSwitchToContacts={() => setActiveTab("contacts")}
               />
             ) : (
-              <Contacts onContactsLoaded={setContacts} />
+              <FriendsList />
             )}
           </div>
         </div>

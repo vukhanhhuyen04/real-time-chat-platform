@@ -4,6 +4,7 @@ import { getFriends } from "../services/ContactService";
 import UserAvatar from "./UserAvatar";
 import socketService from "../services/socket.service";
 import groupService from "../services/group.service";
+import Contacts from "./Contacts";
 
 const ConversationList = ({
   currentUser,
@@ -20,6 +21,7 @@ const ConversationList = ({
   const [groups, setGroups] = useState([]);
 
   const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [showFriendRequestPopup, setShowFriendRequestPopup] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
   const [creatingGroup, setCreatingGroup] = useState(false);
@@ -296,6 +298,26 @@ const ConversationList = ({
                   strokeLinejoin="round"
                   strokeWidth={2}
                   d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                />
+              </svg>
+            </button>
+
+            <button
+              title="Gửi lời mời kết bạn"
+              onClick={() => setShowFriendRequestPopup(true)}
+              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-slate-100 transition-colors"
+            >
+              <svg
+                className="w-5 h-5 text-slate-500"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M18 9v6m3-3h-6M8 7a4 4 0 100 8 4 4 0 000-8zm0 10c-3.314 0-6 1.343-6 3v1h12v-1c0-1.657-2.686-3-6-3z"
                 />
               </svg>
             </button>
@@ -603,6 +625,37 @@ const ConversationList = ({
           </>
         )}
       </div>
+
+        {showFriendRequestPopup && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#1f2937]/25 backdrop-blur-[2px] px-4">
+          <div className="w-full max-w-[560px] rounded-[32px] bg-white border border-[#d9eadf] shadow-[0_20px_60px_rgba(40,120,60,0.18)] overflow-hidden">
+            <div className="px-6 py-5 border-b border-[#e4efe7] bg-[linear-gradient(135deg,#1f7a43_0%,#39b96b_55%,#8fd63f_100%)]">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-white/85 text-sm font-medium mb-1">Cocktails Chat</p>
+                  <h3 className="text-white text-[24px] leading-tight font-bold">
+                    Lời mời kết bạn
+                  </h3>
+                  <p className="text-white/90 text-sm mt-1">
+                    Tìm kiếm và gửi lời mời kết bạn
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => setShowFriendRequestPopup(false)}
+                  className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="px-6 py-5 bg-white max-h-[75vh] overflow-y-auto">
+              <Contacts />
+            </div>
+          </div>
+        </div>
+      )}
 
       {showCreateGroup && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#1f2937]/25 backdrop-blur-[2px] px-4">
