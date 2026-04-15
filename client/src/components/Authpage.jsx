@@ -214,6 +214,15 @@ export default function AuthPage({ onAuthSuccess }) {
   };
 
   const isStrongPassword = Object.values(passwordChecks).every(Boolean);
+  const forgotPasswordChecks = {
+    minLength: forgotNewPassword.length >= 8,
+    hasUpper: /[A-Z]/.test(forgotNewPassword),
+    hasLower: /[a-z]/.test(forgotNewPassword),
+    hasNumber: /\d/.test(forgotNewPassword),
+    hasSpecial: /[^A-Za-z\d]/.test(forgotNewPassword),
+  };
+
+  const isStrongForgotPassword = Object.values(forgotPasswordChecks).every(Boolean);
   // ── Login ──
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -374,8 +383,8 @@ export default function AuthPage({ onAuthSuccess }) {
       return;
     }
 
-    if (forgotNewPassword.length < 8) {
-      setError("Mật khẩu mới phải có ít nhất 8 ký tự.");
+    if (!isStrongForgotPassword) {
+      setError("Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.");
       return;
     }
 
@@ -726,12 +735,20 @@ export default function AuthPage({ onAuthSuccess }) {
             <form onSubmit={handleResetPassword} className="auth-form">
               <FormField label="Mật khẩu mới">
                 <PasswordInput
-                  placeholder="Ít nhất 8 ký tự"
+                  placeholder="Tối thiểu 8 ký tự, có hoa, thường, số, ký tự đặc biệt"
                   value={forgotNewPassword}
                   show={showForgotPwd}
                   onToggle={() => setShowForgotPwd(!showForgotPwd)}
                   onChange={(e) => setForgotNewPassword(e.target.value)}
                 />
+
+                <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <PasswordRule ok={forgotPasswordChecks.minLength} text="Ít nhất 8 ký tự" />
+                  <PasswordRule ok={forgotPasswordChecks.hasUpper} text="Có ít nhất 1 chữ hoa" />
+                  <PasswordRule ok={forgotPasswordChecks.hasLower} text="Có ít nhất 1 chữ thường" />
+                  <PasswordRule ok={forgotPasswordChecks.hasNumber} text="Có ít nhất 1 chữ số" />
+                  <PasswordRule ok={forgotPasswordChecks.hasSpecial} text="Có ít nhất 1 ký tự đặc biệt" />
+                </div>
               </FormField>
 
               <FormField label="Xác nhận mật khẩu mới">
@@ -760,7 +777,17 @@ export default function AuthPage({ onAuthSuccess }) {
                 </button>
               </div>
 
-              <SubmitBtn loading={isLoading}>Đổi mật khẩu</SubmitBtn>
+              <SubmitBtn
+                loading={isLoading}
+                disabled={
+                  !forgotNewPassword ||
+                  !forgotConfirmPassword ||
+                  forgotNewPassword !== forgotConfirmPassword ||
+                  !isStrongForgotPassword
+                }
+              >
+                Đổi mật khẩu
+              </SubmitBtn>
             </form>
           )}
         </div>
