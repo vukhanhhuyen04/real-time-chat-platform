@@ -37,12 +37,17 @@ function setupSocket(server) {
     console.log("User connected:", socket.userId);
 
     onlineUsers.set(socket.userId, socket.id);
+    //thêm
+    console.log("ONLINE USERS MAP", Array.from(onlineUsers.entries()));
+    console.log("SOCKET CONNECTED", {
+      userId: socket.userId,
+      socketId: socket.id,
+      onlineUsers: Array.from(onlineUsers.entries()),
+    });
 
     socket.join(`user:${socket.userId}`);
     console.log(`User ${socket.userId} joined room user:${socket.userId}`); 
 
-    socket.join(`user:${socket.userId}`);
-    console.log(`User ${socket.userId} joined room user:${socket.userId}`);
 
     socket.emit("users:online:list", {
       userIds: Array.from(onlineUsers.keys()),
@@ -157,6 +162,75 @@ function setupSocket(server) {
       } catch (error) {
         console.error("Read error:", error.message);
       }
+    });
+
+    socket.on("call:invite", ({ to, callType }) => {
+      const from = socket.userId;
+      const toSocketId = onlineUsers.get(to);
+
+      console.log("call:invite", { from, to, toSocketId });
+
+      if (!toSocketId) {
+        socket.emit("call:error", { message: "Người dùng hiện không online." });
+        return;
+      }
+
+      const callId = `${from}_${to}_${Date.now()}`;
+
+      // Emit trực tiếp qua socketId — CHẮC CHẮN đến đúng người
+      io.to(toSocketId).emit("call:incoming", {
+        from,
+        callType,
+        callId,
+        caller: {
+          _id: socket.userId,
+          name: socket.userName,
+        },
+      });
+
+      console.log(`Emitted call:incoming to ${to} via socketId: ${toSocketId}`);
+    });
+
+    socket.on("call:accept", ({ to, callId }) => {
+      io.to(`user:${to}`).emit("call:accepted", {
+        from: socket.userId,
+        callId: callId || null,
+      });
+    });
+
+    socket.on("call:reject", ({ to, callId }) => {
+      io.to(`user:${to}`).emit("call:rejected", {
+        from: socket.userId,
+        callId: callId || null,
+      });
+    });
+
+    socket.on("call:end", ({ to, callId }) => {
+      io.to(`user:${to}`).emit("call:ended", {
+        from: socket.userId,
+        callId: callId || null,
+      });
+    });
+
+    socket.on("webrtc:offer", ({ to, offer }) => {
+      io.to(`user:${to}`).emit("webrtc:offer", {
+        from: socket.userId,
+        offer,
+      });
+    });
+
+    socket.on("webrtc:answer", ({ to, answer }) => {
+      io.to(`user:${to}`).emit("webrtc:answer", {
+        from: socket.userId,
+        answer,
+      });
+    });
+
+    socket.on("webrtc:ice-candidate", ({ to, candidate }) => {
+      io.to(`user:${to}`).emit("webrtc:ice-candidate", {
+        from: socket.userId,
+        candidate,
+      });
     });
 
     // Thông báo khi có thành viên rời/bị xoá/nhóm giải tán
@@ -332,9 +406,18 @@ function setupSocket(server) {
     });
 
     socket.on("disconnect", () => {
-      onlineUsers.delete(socket.userId);
-      io.emit("user:offline", { userId: socket.userId });
-      console.log("User disconnected:", socket.userId);
+      const currentSocketId = onlineUsers.get(socket.userId);
+
+      if (currentSocketId === socket.id) {
+        onlineUsers.delete(socket.userId);
+        io.emit("user:offline", { userId: socket.userId });
+      }
+
+      console.log("User disconnected:", {
+        userId: socket.userId,
+        socketId: socket.id,
+        currentMappedSocketId: currentSocketId,
+      });
     });
   });
 

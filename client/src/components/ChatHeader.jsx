@@ -17,6 +17,8 @@ export default function ChatHeader({
   setShowGroupInfo,
   setShowMobileInfo,
   onBack,
+  onStartAudioCall,
+  onStartVideoCall,
   UI,
 }) {
   const selectedUserId = selectedUser?._id || selectedUser?.id;
@@ -123,7 +125,11 @@ export default function ChatHeader({
       <div className="flex items-center gap-1">
         {!isGroupChat && (
           <>
-            <HeaderIconButton title="Gọi thoại" UI={UI}>
+            <HeaderIconButton
+              title="Gọi thoại"
+              onClick={onStartAudioCall}
+              UI={UI}
+            >
               <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
                   strokeLinecap="round"
@@ -134,7 +140,11 @@ export default function ChatHeader({
               </svg>
             </HeaderIconButton>
 
-            <HeaderIconButton title="Gọi video" UI={UI}>
+            <HeaderIconButton
+              title="Gọi video"
+              onClick={onStartVideoCall}
+              UI={UI}
+            >
               <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
                   strokeLinecap="round"

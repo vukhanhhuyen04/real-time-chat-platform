@@ -105,7 +105,7 @@ export function ReadStatus({ status, isGroupChat, seenBy = [] }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
       <span style={{ fontSize: 11, color: isRead ? "#3dbd6b" : "#aaa" }}>
-        {isRead ? "✓✓" : "✓"}
+        {isRead ? "Đã xem" : "Đã gửi"}
       </span>
 
       {isGroupChat && safeSeenBy.length > 0 && (

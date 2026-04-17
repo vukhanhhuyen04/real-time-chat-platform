@@ -8,6 +8,7 @@ import ChatHeader from "./ChatHeader";
 import ChatMessages from "./ChatMessages";
 import ChatComposer from "./ChatComposer";
 import { EmptyChatIcon } from "./ChatWindowParts";
+import CallModal from "../components/CallModal";
 
 const UI = {
   pageBg: "#f2f2f2",
@@ -74,7 +75,14 @@ const ChatWindow = ({
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [groupData, setGroupData] = useState(selectedGroup);
   const [selectedFile, setSelectedFile] = useState(null);
-  const [selectedFilePreview, setSelectedFilePreview] = useState("");             
+  const [selectedFilePreview, setSelectedFilePreview] = useState(""); 
+  const [callState, setCallState] = useState({
+    status: "idle", // idle | calling | ringing | connecting
+    callType: null, // "audio" | "video"
+    isIncoming: false,
+    user: null,
+    callId: null,
+  });            
 
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
@@ -286,6 +294,73 @@ const ChatWindow = ({
     setSelectedFilePreview("");
   };
 
+  //tính năng call
+  const resetCallState = () => {
+    setCallState({
+      status: "idle",
+      callType: null,
+      isIncoming: false,
+      user: null,
+      callId: null,
+    });
+  };
+
+  const handleStartCall = (callType) => {
+    console.log("🔴 handleStartCall called", callType);
+    if (isGroupChat) return;
+
+    const targetUserId = selectedUser?._id || selectedUser?.id;
+    if (!targetUserId) {
+      console.log("Không tìm thấy targetUserId", selectedUser);
+      return;
+    }
+
+    console.log("Start call", {
+      callType,
+      currentUserId: currentUser?._id || currentUser?.id,
+      targetUserId,
+      selectedUser,
+    });
+
+    socketService.inviteCall(targetUserId, callType);
+
+    setCallState({
+      status: "calling",
+      callType,
+      isIncoming: false,
+      user: selectedUser,
+      callId: null,
+    });
+  };
+
+  const handleAcceptCall = () => {
+    const targetUserId = callState.user?._id || callState.user?.id;
+    if (!targetUserId) return;
+
+    socketService.acceptCall(targetUserId, callState.callId);
+
+    setCallState((prev) => ({
+      ...prev,
+      status: "connecting",
+    }));
+  };
+
+  const handleRejectCall = () => {
+    const targetUserId = callState.user?._id || callState.user?.id;
+    if (!targetUserId) return;
+
+    socketService.rejectCall(targetUserId, callState.callId);
+    resetCallState();
+  };
+
+  const handleCancelCall = () => {
+    const targetUserId = callState.user?._id || callState.user?.id;
+    if (!targetUserId) return;
+
+    socketService.endCall(targetUserId, callState.callId);
+    resetCallState();
+  };
+
   useEffect(() => {
     return () => {
       if (selectedFilePreview) {
@@ -489,6 +564,58 @@ const ChatWindow = ({
     };
   }, [selectedUser, selectedGroup, isGroupChat]);
 
+
+  //Tính năng call
+  useEffect(() => {
+    // Trong handleIncomingCall — thêm offer vào state
+    const handleIncomingCall = ({ from, callType, callId, caller }) => {
+      setCallState({
+        status: "ringing",
+        callType,
+        isIncoming: true,
+        user: caller || { _id: from },
+        callId: callId || null,
+        offer: null,
+      });
+    };
+
+    const handleCallAccepted = ({ callId }) => {
+      setCallState((prev) => ({
+        ...prev,
+        status: "connecting",  // CallModal sẽ mount và gọi startOutgoingCall
+        callId: callId || prev.callId,
+      }));
+    };
+
+    const handleCallRejected = () => {
+      alert("Người dùng đã từ chối cuộc gọi.");
+      resetCallState();
+    };
+
+    const handleCallEnded = () => {
+      resetCallState();
+    };
+
+    const handleCallError = ({ message }) => {
+      alert(message || "Không thể thực hiện cuộc gọi.");
+      resetCallState();
+    };
+
+    socketService.onIncomingCall(handleIncomingCall);
+    socketService.onCallAccepted(handleCallAccepted);
+    socketService.onCallRejected(handleCallRejected);
+    socketService.onCallEnded(handleCallEnded);
+    socketService.onCallError(handleCallError);
+
+    return () => {
+      socketService.off("call:incoming", handleIncomingCall);
+      socketService.off("call:accepted", handleCallAccepted);
+      socketService.off("call:rejected", handleCallRejected);
+      socketService.off("call:ended", handleCallEnded);
+      socketService.off("call:error", handleCallError);
+    };
+  }, []);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
@@ -505,6 +632,19 @@ const ChatWindow = ({
 
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Thêm useEffect này vào ChatWindow (bên cạnh các useEffect khác)
+  useEffect(() => {
+    const onOffer = ({ from, offer }) => {
+      // Lưu offer vào callState để CallModal dùng
+      setCallState((prev) => ({
+        ...prev,
+        offer,
+      }));
+    };
+    socketService.onWebRTCOffer(onOffer);
+    return () => socketService.off("webrtc:offer", onOffer);
   }, []);
 
 
@@ -709,6 +849,8 @@ const ChatWindow = ({
           setShowGroupInfo={setShowGroupInfo}
           setShowMobileInfo={setShowMobileInfo}
           onBack={onBack}
+          onStartAudioCall={() => handleStartCall("audio")}
+          onStartVideoCall={() => handleStartCall("video")}
           UI={UI}
         />
 
@@ -793,6 +935,129 @@ const ChatWindow = ({
             onGroupDissolved={handleGroupDissolved}
           />
         </div>
+      )}
+
+      {callState.status === "calling" && (
+  <div
+    style={{
+      position: "fixed",
+      inset: 0,
+      background: "rgba(0,0,0,0.35)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 9999,
+    }}
+  >
+    <div
+      style={{
+        width: 360,
+        background: "#fff",
+        borderRadius: 20,
+        padding: 24,
+        boxShadow: "0 20px 60px rgba(0,0,0,0.18)",
+        textAlign: "center",
+      }}
+    >
+      <h3 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
+        Đang gọi...
+      </h3>
+
+      <p style={{ marginBottom: 18, color: UI.textSoft }}>
+        Đang thực hiện cuộc gọi {callState.callType === "video" ? "video" : "thoại"} với{" "}
+        {callState.user?.name || "người dùng"}
+      </p>
+
+      <button
+        type="button"
+        onClick={handleCancelCall}
+        style={{
+          padding: "10px 18px",
+          borderRadius: 999,
+          border: "none",
+          background: "#ef4444",
+          color: "#fff",
+          cursor: "pointer",
+        }}
+      >
+        Hủy cuộc gọi
+      </button>
+    </div>
+  </div>
+)}
+
+  {callState.status === "ringing" && (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(0,0,0,0.35)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 9999,
+      }}
+    >
+      <div
+        style={{
+          width: 360,
+          background: "#fff",
+          borderRadius: 20,
+          padding: 24,
+          boxShadow: "0 20px 60px rgba(0,0,0,0.18)",
+          textAlign: "center",
+        }}
+      >
+        <h3 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
+          Cuộc gọi đến
+        </h3>
+
+        <p style={{ marginBottom: 18, color: UI.textSoft }}>
+          {callState.user?.name || "Người dùng"} đang gọi{" "}
+          {callState.callType === "video" ? "video" : "thoại"} cho bạn
+        </p>
+
+        <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
+          <button
+            type="button"
+            onClick={handleRejectCall}
+            style={{
+              padding: "10px 18px",
+              borderRadius: 999,
+              border: "none",
+              background: "#ef4444",
+              color: "#fff",
+              cursor: "pointer",
+            }}
+          >
+            Từ chối
+          </button>
+
+          <button
+            type="button"
+            onClick={handleAcceptCall}
+            style={{
+              padding: "10px 18px",
+              borderRadius: 999,
+              border: "none",
+              background: UI.green,
+              color: "#fff",
+              cursor: "pointer",
+            }}
+          >
+            Chấp nhận
+          </button>
+        </div>
+      </div>
+    </div>
+  )}
+
+      {callState.status === "connecting" && (
+        <CallModal
+          callState={callState}
+          currentUser={currentUser}
+          onEnd={resetCallState}
+        /> 
       )}
     </div>
   );

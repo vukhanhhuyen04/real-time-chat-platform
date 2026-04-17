@@ -89,9 +89,58 @@ class SocketService {
     this.socket?.on("typing:hide", callback);
   }
 
-  off(eventName) {
-    this.socket?.off(eventName);
-  }
+    off(eventName, callback) {
+      if (!this.socket) return;
+      if (callback) {
+        this.socket.off(eventName, callback);
+      } else {
+        this.socket.off(eventName);
+      }
+    }
+
+
+
+  //thêm hàm off(...) chổ này
+    inviteCall(to, callType) {
+      this.socket?.emit("call:invite", { to, callType });
+    }
+
+    acceptCall(to, callId) {
+      this.socket?.emit("call:accept", { to, callId });
+    }
+
+    rejectCall(to, callId) {
+      this.socket?.emit("call:reject", { to, callId });
+    }
+
+    endCall(to, callId) {
+      this.socket?.emit("call:end", { to, callId });
+    }
+
+    onIncomingCall(callback) {
+      this.socket?.off("call:incoming");
+      this.socket?.on("call:incoming", callback);
+    }
+
+    onCallAccepted(callback) {
+      this.socket?.off("call:accepted");
+      this.socket?.on("call:accepted", callback);
+    }
+
+    onCallRejected(callback) {
+      this.socket?.off("call:rejected");
+      this.socket?.on("call:rejected", callback);
+    }
+
+    onCallEnded(callback) {
+      this.socket?.off("call:ended");
+      this.socket?.on("call:ended", callback);
+    }
+
+    onCallError(callback) {
+      this.socket?.off("call:error");
+      this.socket?.on("call:error", callback);
+    }
 
   emitFriendRequest(receiverId) {
     this.socket?.emit("friend:request", { receiverId });
@@ -206,6 +255,31 @@ class SocketService {
   offGroupCreated() {
     if (!this.socket) return;
     this.socket.off("group:created");
+  }
+
+  sendOffer(to, offer) {
+    this.socket?.emit("webrtc:offer", { to, offer });
+  }
+
+  sendAnswer(to, answer) {
+    this.socket?.emit("webrtc:answer", { to, answer });
+  }
+
+  sendIceCandidate(to, candidate) {
+    this.socket?.emit("webrtc:ice-candidate", { to, candidate });
+  }
+
+  onWebRTCOffer(cb) {
+    this.socket?.off("webrtc:offer");
+    this.socket?.on("webrtc:offer", cb);
+  }
+  onWebRTCAnswer(cb) {
+    this.socket?.off("webrtc:answer");
+    this.socket?.on("webrtc:answer", cb);
+  }
+  onWebRTCIceCandidate(cb) {
+    this.socket?.off("webrtc:ice-candidate");
+    this.socket?.on("webrtc:ice-candidate", cb);
   }
 }
 
