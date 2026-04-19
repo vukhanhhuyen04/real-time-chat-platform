@@ -31,16 +31,16 @@ const ChatInfo = ({
 
   const actions = [
     {
-      title: "Gọi thoại",
-      icon: "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z",
-    },
-    {
-      title: "Gọi video",
-      icon: "M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z",
-    },
-    {
       title: "Email",
       icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
+      onClick: () => {
+        const email = selectedUser?.email?.trim();
+        if (!email) {
+          alert("Người dùng này chưa có email.");
+          return;
+        }
+        window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}`, "_blank");
+      },
     },
   ];
 
@@ -96,6 +96,7 @@ const ChatInfo = ({
             <button
               key={btn.title}
               title={btn.title}
+              onClick={btn.onClick}
               style={{
                 width: 42,
                 height: 42,

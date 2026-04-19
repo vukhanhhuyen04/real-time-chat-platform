@@ -190,40 +190,6 @@ const GroupChatInfo = ({
         <p style={{ fontSize: 13, color: UI.textMuted, margin: "6px 0 0" }}>
           {selectedGroup.members?.length || 0} thành viên
         </p>
-
-        {/* Nút action */}
-        <div
-          style={{
-            display: "flex",
-            gap: 12,
-            marginTop: 18,
-            flexWrap: "wrap",
-            justifyContent: "center",
-          }}
-        >
-          {actions.map((btn) => (
-            <button
-              key={btn.title}
-              title={btn.title}
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: "50%",
-                border: `1.5px solid ${UI.border}`,
-                background: UI.softBg,
-                color: UI.textSoft,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-              }}
-            >
-              <svg style={{ width: 18, height: 18 }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={btn.icon} />
-              </svg>
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* ── Thành viên ── */}

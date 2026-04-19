@@ -6,6 +6,35 @@ import GroupMessage from "./models/GroupMessage.js";
 
 const onlineUsers = new Map();
 
+//tính giờ cuộc gọi để hiển thị
+const formatDurationText = (seconds = 0) => {
+  const total = Math.max(0, Number(seconds) || 0);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+
+  if (h > 0) return `${h} giờ ${m} phút ${s} giây`;
+  if (m > 0) return `${m} phút ${s} giây`;
+  return `${s} giây`;
+};
+
+const buildCallContent = ({ callType, result, durationSeconds = 0 }) => {
+  const label = callType === "video" ? "Cuộc gọi video" : "Cuộc gọi thoại";
+
+  switch (result) {
+    case "missed":
+      return "Cuộc gọi nhỡ";
+    case "cancelled":
+      return "Bạn đã huỷ";
+    case "rejected":
+      return "Người nhận đã từ chối";
+    case "completed":
+      return `${label} đi • ${formatDurationText(durationSeconds)}`;
+    default:
+      return label;
+  }
+};
+
 function setupSocket(server) {
   const io = new Server(server, {
     cors: {
@@ -25,7 +54,11 @@ function setupSocket(server) {
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       socket.userId = decoded.userId;
-      socket.userName = decoded.name || decoded.userName || "Thành viên";
+      socket.userName =
+        decoded.name ||
+        decoded.userName ||
+        decoded.email ||
+        "Người dùng";
 
       next();
     } catch (error) {
@@ -166,19 +199,31 @@ function setupSocket(server) {
 
     socket.on("call:invite", ({ to, callType }) => {
       const from = socket.userId;
-      const toSocketId = onlineUsers.get(to);
 
-      console.log("call:invite", { from, to, toSocketId });
+      console.log("📤 SERVER call:invite RECEIVED", {
+        from,
+        to,
+        callType,
+        socketId: socket.id,
+        onlineUsers: Array.from(onlineUsers.entries()),
+      });
 
-      if (!toSocketId) {
+      if (!to) {
+        socket.emit("call:error", { message: "Thiếu người nhận cuộc gọi." });
+        return;
+      }
+
+      const isOnline = onlineUsers.has(to);
+
+      if (!isOnline) {
+        console.log("❌ CALLEE OFFLINE", { to });
         socket.emit("call:error", { message: "Người dùng hiện không online." });
         return;
       }
 
       const callId = `${from}_${to}_${Date.now()}`;
 
-      // Emit trực tiếp qua socketId — CHẮC CHẮN đến đúng người
-      io.to(toSocketId).emit("call:incoming", {
+      io.to(`user:${to}`).emit("call:incoming", {
         from,
         callType,
         callId,
@@ -188,31 +233,131 @@ function setupSocket(server) {
         },
       });
 
-      console.log(`Emitted call:incoming to ${to} via socketId: ${toSocketId}`);
+      socket.emit("call:outgoing", {
+        to,
+        callType,
+        callId,
+      });
+
+      console.log("✅ SERVER emitted call:incoming", {
+        to,
+        room: `user:${to}`,
+        callId,
+      });
     });
 
     socket.on("call:accept", ({ to, callId }) => {
-      io.to(`user:${to}`).emit("call:accepted", {
+      const roomName = `user:${to}`;
+      const roomSockets = io.sockets.adapter.rooms.get(roomName);
+
+      console.log("✅ SERVER call:accept", {
+        from: socket.userId,
+        to,
+        callId,
+        roomName,
+        roomSockets: roomSockets ? Array.from(roomSockets) : [],
+      });
+
+      io.to(roomName).emit("call:accepted", {
         from: socket.userId,
         callId: callId || null,
+      });
+
+      console.log("📤 SERVER emitted call:accepted", {
+        to,
+        roomName,
+        deliveredToSockets: roomSockets ? Array.from(roomSockets) : [],
       });
     });
 
     socket.on("call:reject", ({ to, callId }) => {
+      console.log("❌ SERVER call:reject", {
+        from: socket.userId,
+        to,
+        callId,
+      });
+
       io.to(`user:${to}`).emit("call:rejected", {
         from: socket.userId,
         callId: callId || null,
       });
     });
 
-    socket.on("call:end", ({ to, callId }) => {
+    socket.on("call:end", ({ to, callId, reason = "ended" }) => {
+      console.log("🔚 SERVER call:end", {
+        from: socket.userId,
+        to,
+        callId,
+        reason,
+      });
+
       io.to(`user:${to}`).emit("call:ended", {
         from: socket.userId,
         callId: callId || null,
+        reason,
       });
     });
 
+    socket.on("call:log", async (payload) => {
+      try {
+        const {
+          callerId,
+          calleeId,
+          callId,
+          callType,
+          result,
+          durationSeconds = 0,
+          startedAt = null,
+          endedAt = null,
+        } = payload || {};
+
+        if (!callerId || !calleeId || !callId || !callType || !result) {
+          return socket.emit("message:error", {
+            error: "Thiếu dữ liệu call log",
+          });
+        }
+
+        const existed = await Message.findOne({
+          messageType: "call",
+          "callMeta.callId": callId,
+        });
+
+        if (existed) return;
+
+        const message = await Message.create({
+          sender: callerId,
+          receiver: calleeId,
+          content: buildCallContent({ callType, result, durationSeconds }),
+          messageType: "call",
+          callMeta: {
+            callId,
+            callType,
+            result,
+            durationSeconds,
+            startedAt: startedAt ? new Date(startedAt) : null,
+            endedAt: endedAt ? new Date(endedAt) : new Date(),
+          },
+          status: onlineUsers.has(calleeId) ? "delivered" : "sent",
+        });
+
+        await message.populate("sender", "name email");
+        await message.populate("receiver", "name email");
+
+        io.to(`user:${callerId}`).emit("message:sent", { message });
+        io.to(`user:${calleeId}`).emit("message:receive", { message });
+      } catch (error) {
+        console.error("call:log error:", error.message);
+        socket.emit("message:error", { error: error.message });
+      }
+    });
+
     socket.on("webrtc:offer", ({ to, offer }) => {
+      console.log("📨 SERVER webrtc:offer", {
+        from: socket.userId,
+        to,
+        hasOffer: !!offer,
+      });
+
       io.to(`user:${to}`).emit("webrtc:offer", {
         from: socket.userId,
         offer,
@@ -220,6 +365,12 @@ function setupSocket(server) {
     });
 
     socket.on("webrtc:answer", ({ to, answer }) => {
+      console.log("📨 SERVER webrtc:answer", {
+        from: socket.userId,
+        to,
+        hasAnswer: !!answer,
+      });
+
       io.to(`user:${to}`).emit("webrtc:answer", {
         from: socket.userId,
         answer,
@@ -227,6 +378,12 @@ function setupSocket(server) {
     });
 
     socket.on("webrtc:ice-candidate", ({ to, candidate }) => {
+      console.log("🧊 SERVER webrtc:ice-candidate", {
+        from: socket.userId,
+        to,
+        hasCandidate: !!candidate,
+      });
+
       io.to(`user:${to}`).emit("webrtc:ice-candidate", {
         from: socket.userId,
         candidate,

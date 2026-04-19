@@ -9,6 +9,7 @@ import ChatMessages from "./ChatMessages";
 import ChatComposer from "./ChatComposer";
 import { EmptyChatIcon } from "./ChatWindowParts";
 import CallModal from "../components/CallModal";
+import { CallingPopup, RingingPopup } from "../components/CallPopup";
 
 const UI = {
   pageBg: "#f2f2f2",
@@ -52,6 +53,18 @@ const formatDateSeparator = (timestamp) => {
   });
 };
 
+//tính giờ để tạo gọi nhỡ
+const formatCallDurationText = (seconds = 0) => {
+  const total = Math.max(0, Number(seconds) || 0);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+
+  if (h > 0) return `${h} giờ ${m} phút ${s} giây`;
+  if (m > 0) return `${m} phút ${s} giây`;
+  return `${s} giây`;
+};
+
 const ChatWindow = ({
   selectedUser,
   selectedGroup,
@@ -63,6 +76,8 @@ const ChatWindow = ({
   isMobile = false,
   isTablet = false,
   onBack,
+  forcedIncomingCall = null,
+  onConsumeForcedIncomingCall,
 }) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
@@ -77,21 +92,75 @@ const ChatWindow = ({
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedFilePreview, setSelectedFilePreview] = useState(""); 
   const [callState, setCallState] = useState({
-    status: "idle", // idle | calling | ringing | connecting
-    callType: null, // "audio" | "video"
+    open: false,
+    status: "idle", // idle | calling | ringing | connecting | in-call
     isIncoming: false,
-    user: null,
+    callType: null, // audio | video
     callId: null,
-  });            
+    user: null,
+    offer: null,
+  });     
 
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const inputRef = useRef(null);
   const emojiPickerRef = useRef(null);
   const fileInputRef = useRef(null);
+  const callStateRef = useRef(callState);
+  const ringTimeoutRef = useRef(null);
+  const connectedAtRef = useRef(null);
+  const loggedCallIdsRef = useRef(new Set());
 
   const isGroupChat = !!selectedGroup;
   const activeChat = selectedGroup || selectedUser;
+  const getUserId = (user) => user?._id || user?.id || null;
+
+  const clearRingTimeout = () => {
+    if (ringTimeoutRef.current) {
+      clearTimeout(ringTimeoutRef.current);
+      ringTimeoutRef.current = null;
+    }
+  };
+
+  const logOutgoingCallResult = ({
+    result,
+    durationSeconds = 0,
+    startedAt = null,
+    endedAt = new Date().toISOString(),
+    callIdOverride = null,
+    callTypeOverride = null,
+    targetUserOverride = null,
+  }) => {
+    const state = callStateRef.current;
+
+    const callerId = getUserId(currentUser);
+    const calleeId = getUserId(targetUserOverride || state.user);
+    const callId = callIdOverride || state.callId;
+    const callType = callTypeOverride || state.callType;
+
+    if (!callerId || !calleeId || !callId || !callType) return;
+    if (loggedCallIdsRef.current.has(callId)) return;
+
+    loggedCallIdsRef.current.add(callId);
+
+    socketService.logCall({
+      callerId,
+      calleeId,
+      callId,
+      callType,
+      result,
+      durationSeconds,
+      startedAt,
+      endedAt,
+    });
+  };
+
+  useEffect(() => {
+    if (!selectedUser || isGroupChat) return;
+
+    console.log("👤 SELECTED USER ID", getUserId(selectedUser), selectedUser);
+    console.log("🙋 CURRENT USER ID", getUserId(currentUser), currentUser);
+  }, [selectedUser, currentUser, isGroupChat]);
 
   const handleGroupUpdated = (updatedGroup) => {
     setGroupData(updatedGroup);
@@ -125,7 +194,7 @@ const ChatWindow = ({
         setMessages(groupMessages);
         socketService.joinGroup(selectedGroup._id);
 
-        const myId = currentUser?._id || currentUser?.id;
+        const myId = getUserId(currentUser);
 
         const unreadIds = groupMessages
           .filter((msg) => {
@@ -157,7 +226,7 @@ const ChatWindow = ({
             typeof msg.receiver === "object" ? msg.receiver._id : msg.receiver;
 
           return (
-            (receiverId === currentUser.id || receiverId === currentUser._id) &&
+            receiverId === getUserId(currentUser) &&
             msg.status !== "read"
           );
         })
@@ -296,70 +365,199 @@ const ChatWindow = ({
 
   //tính năng call
   const resetCallState = () => {
+    clearRingTimeout();
+    connectedAtRef.current = null;
+
     setCallState({
+      open: false,
       status: "idle",
-      callType: null,
       isIncoming: false,
-      user: null,
+      callType: null,
       callId: null,
+      user: null,
+      offer: null,
     });
   };
 
   const handleStartCall = (callType) => {
-    console.log("🔴 handleStartCall called", callType);
-    if (isGroupChat) return;
 
-    const targetUserId = selectedUser?._id || selectedUser?.id;
-    if (!targetUserId) {
-      console.log("Không tìm thấy targetUserId", selectedUser);
+    //////////////////////// Hiện tại chỉ hỗ trợ gọi 1-1, nếu là group thì show alert
+    console.log("CALL CLICKED", { isGroupChat, selectedGroup, selectedUser });
+    if (isGroupChat) {
+      alert("Hệ thống đang phát triển phần này.");
       return;
     }
 
-    console.log("Start call", {
+    const targetUserId = getUserId(selectedUser);
+    console.log("📤 START CALL", {
       callType,
-      currentUserId: currentUser?._id || currentUser?.id,
       targetUserId,
       selectedUser,
+      currentUser,
     });
 
-    socketService.inviteCall(targetUserId, callType);
+    if (!targetUserId) return;
+
+    clearRingTimeout();
+    connectedAtRef.current = null;
 
     setCallState({
+      open: true,
       status: "calling",
       callType,
       isIncoming: false,
       user: selectedUser,
       callId: null,
+      offer: null,
     });
+
+    socketService.inviteCall(targetUserId, callType);
   };
 
   const handleAcceptCall = () => {
-    const targetUserId = callState.user?._id || callState.user?.id;
+    const targetUserId = getUserId(callState.user);
     if (!targetUserId) return;
+
+    console.log("✅ ACCEPT CALL", {
+      targetUserId,
+      callId: callState.callId,
+    });
 
     socketService.acceptCall(targetUserId, callState.callId);
 
     setCallState((prev) => ({
       ...prev,
+      open: true,
       status: "connecting",
     }));
   };
 
   const handleRejectCall = () => {
-    const targetUserId = callState.user?._id || callState.user?.id;
+    const targetUserId = getUserId(callState.user);
     if (!targetUserId) return;
+
+    console.log("❌ REJECT CALL", {
+      targetUserId,
+      callId: callState.callId,
+    });
 
     socketService.rejectCall(targetUserId, callState.callId);
     resetCallState();
   };
 
   const handleCancelCall = () => {
-    const targetUserId = callState.user?._id || callState.user?.id;
+    const state = callStateRef.current;
+    const targetUserId = getUserId(state.user);
     if (!targetUserId) return;
 
-    socketService.endCall(targetUserId, callState.callId);
+    console.log("🔚 CANCEL CALL", {
+      targetUserId,
+      callId: state.callId,
+      status: state.status,
+      connectedAt: connectedAtRef.current,
+    });
+
+    const wasConnected =
+      state.status === "in-call" ||
+      state.status === "connecting" ||
+      !!connectedAtRef.current;
+
+    if (wasConnected) {
+      const startedAtMs = connectedAtRef.current || Date.now();
+      const durationSeconds = Math.max(
+        0,
+        Math.floor((Date.now() - startedAtMs) / 1000)
+      );
+
+      logOutgoingCallResult({
+        result: "completed",
+        durationSeconds,
+        startedAt: new Date(startedAtMs).toISOString(),
+        callIdOverride: state.callId,
+        callTypeOverride: state.callType,
+        targetUserOverride: state.user,
+      });
+
+      socketService.endCall(targetUserId, state.callId, "completed");
+    } else {
+      logOutgoingCallResult({
+        result: "cancelled",
+        durationSeconds: 0,
+        callIdOverride: state.callId,
+        callTypeOverride: state.callType,
+        targetUserOverride: state.user,
+      });
+
+      socketService.endCall(targetUserId, state.callId, "cancelled");
+    }
+
     resetCallState();
   };
+
+  const handleCallConnected = () => {
+    if (!connectedAtRef.current) {
+      connectedAtRef.current = Date.now();
+    }
+
+    setCallState((prev) => ({
+      ...prev,
+      status: "in-call",
+    }));
+  };
+
+  useEffect(() => {
+    const handleCallOutgoing = ({ to, callType, callId }) => {
+      setCallState((prev) => {
+        const currentTargetId = getUserId(prev.user);
+
+        if (prev.status !== "calling") return prev;
+        if (!currentTargetId || currentTargetId !== to) return prev;
+
+        return {
+          ...prev,
+          callType: callType || prev.callType,
+          callId: callId || prev.callId,
+        };
+      });
+    };
+
+    socketService.onCallOutgoing(handleCallOutgoing);
+
+    return () => {
+      socketService.off("call:outgoing", handleCallOutgoing);
+    };
+  }, []);
+
+  useEffect(() => {
+    callStateRef.current = callState;
+  }, [callState]);
+
+  useEffect(() => {
+    if (callState.status !== "calling" || callState.isIncoming) return;
+
+    clearRingTimeout();
+
+    ringTimeoutRef.current = setTimeout(() => {
+      const state = callStateRef.current;
+      const targetUserId = getUserId(state.user);
+
+      if (!targetUserId) return;
+
+      socketService.endCall(targetUserId, state.callId, "missed");
+
+      logOutgoingCallResult({
+        result: "missed",
+        durationSeconds: 0,
+        callIdOverride: state.callId,
+        callTypeOverride: state.callType,
+        targetUserOverride: state.user,
+      });
+
+      resetCallState();
+    }, 60000);
+
+    return () => clearRingTimeout();
+  }, [callState.status, callState.isIncoming]);
 
   useEffect(() => {
     return () => {
@@ -373,7 +571,12 @@ const ChatWindow = ({
     setGroupData(selectedGroup);
     setShowGroupInfo(false);
   }, [selectedGroup]);
-
+//////////////////// Debug call state changes
+/////////////////////////////////////////////
+//////////////////////////////////////////////////////////////
+  useEffect(() => {
+    console.log("📊 CALL STATE CHANGED", callState);
+  }, [callState]);
   useEffect(() => {
     if (!activeChat) return;
 
@@ -456,7 +659,7 @@ const ChatWindow = ({
           return [...prev, data.message];
         });
 
-        const myId = currentUser?._id || currentUser?.id;
+        const myId = getUserId(currentUser);
 
         const senderId =
           typeof data.message.sender === "object"
@@ -492,43 +695,79 @@ const ChatWindow = ({
     socketService.onGroupMessageReadConfirmed((data) => {
       if (!selectedGroup || data.groupId !== selectedGroup._id) return;
 
-      // Tìm thông tin user từ groupData members
-      const memberInfo = groupData?.members?.find(
-        (m) => (m._id || m) === data.readBy
-      ) || { _id: data.readBy, name: "" };
+      const memberInfo =
+        (groupData?.members || selectedGroup?.members || []).find((m) => {
+          const memberId =
+            typeof m === "object" ? m._id || m.id : m;
+          return memberId === data.readBy;
+        }) ||
+        (contacts || []).find((c) => {
+          const contactId = c?._id || c?.id;
+          return contactId === data.readBy;
+        }) ||
+        messages
+          .flatMap((msg) => {
+            const sender =
+              typeof msg.sender === "object" ? msg.sender : null;
+            return sender ? [sender] : [];
+          })
+          .find((sender) => {
+            const senderId = sender?._id || sender?.id;
+            return senderId === data.readBy;
+          }) || {
+          _id: data.readBy,
+          name: data.readerName || "",
+          email: "",
+        };
 
       setMessages((prev) =>
         prev.map((msg) => {
           if (!data.messageIds.includes(msg._id)) return msg;
+
           const currentSeenBy = Array.isArray(msg.seenBy) ? msg.seenBy : [];
-          const alreadySeen = currentSeenBy.some((u) => (u?._id || u) === data.readBy);
+          const alreadySeen = currentSeenBy.some((u) => {
+            const userId = typeof u === "object" ? u._id || u.id : u;
+            return userId === data.readBy;
+          });
+
           if (alreadySeen) return msg;
-          return { ...msg, seenBy: [...currentSeenBy, memberInfo] };
+
+          if (!memberInfo.name && !memberInfo.email) return msg;
+
+          return {
+            ...msg,
+            seenBy: [...currentSeenBy, memberInfo],
+          };
         })
       );
     });
+
     //hiển thị typing dành cho group
     socketService.onGroupTypingShow((data) => {
       if (!selectedGroup || data.groupId !== selectedGroup._id) return;
 
-      if (
-        data.userId !== currentUser.id &&
-        data.userId !== currentUser._id
-      ) {
-        setGroupTypingUser({
-          userId: data.userId,
-          name: data.name || "Thành viên",
+      if (data.userId !== getUserId(currentUser)) {
+        const typingMember = (groupData?.members || selectedGroup?.members || []).find((member) => {
+          const memberId =
+            typeof member === "object" ? member._id || member.id : member;
+          return memberId === data.userId;
         });
+
+        if (typingMember && typeof typingMember === "object") {
+          setGroupTypingUser(typingMember);
+        } else {
+          setGroupTypingUser({
+            _id: data.userId,
+            name: data.name || "Thành viên",
+          });
+        }
       }
     });
 
     socketService.onGroupTypingHide((data) => {
       if (!selectedGroup || data.groupId !== selectedGroup._id) return;
 
-      if (
-        data.userId !== currentUser.id &&
-        data.userId !== currentUser._id
-      ) {
+      if (data.userId !== getUserId(currentUser)) {
         setGroupTypingUser(null);
       }
     });
@@ -562,53 +801,132 @@ const ChatWindow = ({
       socketService.offGroupMessageReadConfirmed();
       socketService.off("group:updated");
     };
-  }, [selectedUser, selectedGroup, isGroupChat]);
+  }, [selectedUser, selectedGroup, isGroupChat, groupData, contacts, messages, currentUser]);
 
 
   //Tính năng call
   useEffect(() => {
-    // Trong handleIncomingCall — thêm offer vào state
-    const handleIncomingCall = ({ from, callType, callId, caller }) => {
-      setCallState({
-        status: "ringing",
-        callType,
-        isIncoming: true,
-        user: caller || { _id: from },
-        callId: callId || null,
-        offer: null,
+    const handleCallAccepted = ({ from, callId }) => {
+      console.log("✅ RECEIVED call:accepted", { from, callId });
+
+      clearRingTimeout();
+
+      setCallState((prev) => {
+        const expectedUserId = getUserId(prev.user);
+
+        if (!expectedUserId) {
+          console.log("⚠️ Không có expectedUserId trong callState.user");
+          return prev;
+        }
+
+        if (expectedUserId !== from) {
+          console.log("⚠️ Bỏ qua call:accepted không đúng người", {
+            expectedUserId,
+            from,
+          });
+          return prev;
+        }
+
+        return {
+          ...prev,
+          open: true,
+          status: "connecting",
+          callId: callId || prev.callId,
+        };
       });
     };
 
-    const handleCallAccepted = ({ callId }) => {
-      setCallState((prev) => ({
-        ...prev,
-        status: "connecting",  // CallModal sẽ mount và gọi startOutgoingCall
-        callId: callId || prev.callId,
-      }));
+    const handleCallRejected = ({ from, callId }) => {
+      console.log("❌ RECEIVED call:rejected", { from, callId });
+
+      clearRingTimeout();
+
+      setCallState((prev) => {
+        if (!prev.isIncoming) {
+          logOutgoingCallResult({
+            result: "rejected",
+            durationSeconds: 0,
+            callIdOverride: callId || prev.callId,
+            callTypeOverride: prev.callType,
+            targetUserOverride: prev.user,
+          });
+        }
+
+        connectedAtRef.current = null;
+
+        return {
+          open: false,
+          status: "idle",
+          isIncoming: false,
+          callType: null,
+          callId: null,
+          user: null,
+          offer: null,
+        };
+      });
     };
 
-    const handleCallRejected = () => {
-      alert("Người dùng đã từ chối cuộc gọi.");
-      resetCallState();
-    };
+    const handleCallEnded = ({ from, callId, reason }) => {
+      console.log("🔚 RECEIVED call:ended", { from, callId, reason });
 
-    const handleCallEnded = () => {
-      resetCallState();
+      clearRingTimeout();
+
+      setCallState((prev) => {
+        const isIncomingMissed =
+          prev.isIncoming &&
+          prev.status === "ringing" &&
+          reason === "missed";
+
+        if (!prev.isIncoming && connectedAtRef.current) {
+          const durationSeconds = Math.max(
+            0,
+            Math.floor((Date.now() - connectedAtRef.current) / 1000)
+          );
+
+          logOutgoingCallResult({
+            result: "completed",
+            durationSeconds,
+            startedAt: new Date(connectedAtRef.current).toISOString(),
+            callIdOverride: callId || prev.callId,
+            callTypeOverride: prev.callType,
+            targetUserOverride: prev.user,
+          });
+        }
+
+        connectedAtRef.current = null;
+
+        return {
+          open: false,
+          status: "idle",
+          isIncoming: false,
+          callType: null,
+          callId: null,
+          user: null,
+          offer: null,
+        };
+      });
+
+      if (reason === "missed") {
+        setTimeout(() => {
+          loadChatHistory();
+        }, 150);
+      }
     };
 
     const handleCallError = ({ message }) => {
-      alert(message || "Không thể thực hiện cuộc gọi.");
+      ///////////////////////////// Debug call errors
+      console.log("CALL ERROR ALERT", message);
+      console.log("⚠️ RECEIVED call:error", { message });
       resetCallState();
+      alert(message || "Không thể thực hiện cuộc gọi.");
     };
 
-    socketService.onIncomingCall(handleIncomingCall);
     socketService.onCallAccepted(handleCallAccepted);
     socketService.onCallRejected(handleCallRejected);
     socketService.onCallEnded(handleCallEnded);
     socketService.onCallError(handleCallError);
 
     return () => {
-      socketService.off("call:incoming", handleIncomingCall);
       socketService.off("call:accepted", handleCallAccepted);
       socketService.off("call:rejected", handleCallRejected);
       socketService.off("call:ended", handleCallEnded);
@@ -616,6 +934,21 @@ const ChatWindow = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!forcedIncomingCall) return;
+
+    setCallState({
+      open: true,
+      status: "ringing",
+      callType: forcedIncomingCall.callType,
+      isIncoming: true,
+      user: forcedIncomingCall.caller || { _id: forcedIncomingCall.from },
+      callId: forcedIncomingCall.callId || null,
+      offer: null,
+    });
+
+    onConsumeForcedIncomingCall?.();
+  }, [forcedIncomingCall, onConsumeForcedIncomingCall]);
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
@@ -637,16 +970,24 @@ const ChatWindow = ({
   // Thêm useEffect này vào ChatWindow (bên cạnh các useEffect khác)
   useEffect(() => {
     const onOffer = ({ from, offer }) => {
-      // Lưu offer vào callState để CallModal dùng
-      setCallState((prev) => ({
-        ...prev,
-        offer,
-      }));
+      console.log("📨 RECEIVED webrtc:offer", { from, offer });
+
+      setCallState((prev) => {
+        const currentCallUserId = getUserId(prev.user);
+        if (!prev.isIncoming) return prev;
+        if (!currentCallUserId) return prev;
+        if (currentCallUserId !== from) return prev;
+
+        return {
+          ...prev,
+          offer,
+        };
+      });
     };
+
     socketService.onWebRTCOffer(onOffer);
     return () => socketService.off("webrtc:offer", onOffer);
   }, []);
-
 
   const groupedMessages = messages.reduce((acc, msg, index) => {
     const dateKey = new Date(msg.createdAt).toDateString();
@@ -938,126 +1279,24 @@ const ChatWindow = ({
       )}
 
       {callState.status === "calling" && (
-  <div
-    style={{
-      position: "fixed",
-      inset: 0,
-      background: "rgba(0,0,0,0.35)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 9999,
-    }}
-  >
-    <div
-      style={{
-        width: 360,
-        background: "#fff",
-        borderRadius: 20,
-        padding: 24,
-        boxShadow: "0 20px 60px rgba(0,0,0,0.18)",
-        textAlign: "center",
-      }}
-    >
-      <h3 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
-        Đang gọi...
-      </h3>
+        <CallingPopup callState={callState} onCancel={handleCancelCall} />
+      )}
 
-      <p style={{ marginBottom: 18, color: UI.textSoft }}>
-        Đang thực hiện cuộc gọi {callState.callType === "video" ? "video" : "thoại"} với{" "}
-        {callState.user?.name || "người dùng"}
-      </p>
+      {callState.status === "ringing" && (
+        <RingingPopup
+          callState={callState}
+          onAccept={handleAcceptCall}
+          onReject={handleRejectCall}
+        />
+      )}
 
-      <button
-        type="button"
-        onClick={handleCancelCall}
-        style={{
-          padding: "10px 18px",
-          borderRadius: 999,
-          border: "none",
-          background: "#ef4444",
-          color: "#fff",
-          cursor: "pointer",
-        }}
-      >
-        Hủy cuộc gọi
-      </button>
-    </div>
-  </div>
-)}
-
-  {callState.status === "ringing" && (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.35)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 9999,
-      }}
-    >
-      <div
-        style={{
-          width: 360,
-          background: "#fff",
-          borderRadius: 20,
-          padding: 24,
-          boxShadow: "0 20px 60px rgba(0,0,0,0.18)",
-          textAlign: "center",
-        }}
-      >
-        <h3 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
-          Cuộc gọi đến
-        </h3>
-
-        <p style={{ marginBottom: 18, color: UI.textSoft }}>
-          {callState.user?.name || "Người dùng"} đang gọi{" "}
-          {callState.callType === "video" ? "video" : "thoại"} cho bạn
-        </p>
-
-        <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-          <button
-            type="button"
-            onClick={handleRejectCall}
-            style={{
-              padding: "10px 18px",
-              borderRadius: 999,
-              border: "none",
-              background: "#ef4444",
-              color: "#fff",
-              cursor: "pointer",
-            }}
-          >
-            Từ chối
-          </button>
-
-          <button
-            type="button"
-            onClick={handleAcceptCall}
-            style={{
-              padding: "10px 18px",
-              borderRadius: 999,
-              border: "none",
-              background: UI.green,
-              color: "#fff",
-              cursor: "pointer",
-            }}
-          >
-            Chấp nhận
-          </button>
-        </div>
-      </div>
-    </div>
-  )}
-
-      {callState.status === "connecting" && (
+      {(callState.status === "connecting" || callState.status === "in-call") && (
         <CallModal
           callState={callState}
           currentUser={currentUser}
-          onEnd={resetCallState}
-        /> 
+          onEnd={handleCancelCall}
+          onConnected={handleCallConnected}
+        />
       )}
     </div>
   );

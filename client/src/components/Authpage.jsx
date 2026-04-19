@@ -227,13 +227,19 @@ export default function AuthPage({ onAuthSuccess }) {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
+
     if (!loginForm.email || !loginForm.password) {
       setError("Vui lòng nhập đầy đủ thông tin.");
       return;
     }
+
     setIsLoading(true);
     try {
-      await onAuthSuccess("login", { email: loginForm.email, password: loginForm.password });
+      await onAuthSuccess("login", {
+        email: loginForm.email,
+        password: loginForm.password,
+        remember: loginForm.remember,
+      });
     } catch (err) {
       setError(err?.response?.data?.message || "Email hoặc mật khẩu không đúng.");
     } finally {

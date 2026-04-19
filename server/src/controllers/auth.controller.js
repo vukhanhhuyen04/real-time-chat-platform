@@ -69,7 +69,7 @@ export async function registerVerifyOtp(req, res) {
     return res.status(201).json({
       message: "Đăng ký thành công",
       user: {
-        id: user._id,
+        _id: user._id.toString(),
         name: user.name,
         email: user.email,
       },
@@ -193,7 +193,11 @@ export async function login(req, res) {
     }
 
     const token = jwt.sign(
-      { userId: user._id.toString() },
+      {
+        userId: user._id.toString(),
+        name: user.name,
+        email: user.email,
+      },
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
     );
@@ -202,7 +206,7 @@ export async function login(req, res) {
       message: "Đăng nhập thành công",
       token,
       user: {
-        id: user._id,
+        _id: user._id.toString(),
         name: user.name,
         email: user.email,
       },

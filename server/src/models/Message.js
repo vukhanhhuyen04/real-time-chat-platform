@@ -19,7 +19,7 @@ const messageSchema = new mongoose.Schema(
     },
     messageType: {
       type: String,
-      enum: ["text", "file"],
+      enum: ["text", "file", "call"],
       default: "text",
     },
     fileUrl: {
@@ -36,6 +36,35 @@ const messageSchema = new mongoose.Schema(
       type: String,
       default: "",
       trim: true,
+    },
+    callMeta: {
+      callId: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+      callType: {
+        type: String,
+        enum: ["audio", "video", ""],
+        default: "",
+      },
+      result: {
+        type: String,
+        enum: ["missed", "cancelled", "rejected", "completed", ""],
+        default: "",
+      },
+      durationSeconds: {
+        type: Number,
+        default: 0,
+      },
+      startedAt: {
+        type: Date,
+        default: null,
+      },
+      endedAt: {
+        type: Date,
+        default: null,
+      },
     },
     status: {
       type: String,

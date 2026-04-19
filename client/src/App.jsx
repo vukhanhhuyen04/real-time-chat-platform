@@ -18,13 +18,15 @@ function App() {
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [contacts, setContacts] = useState([]); // ← danh sách bạn bè
   const [groupRefreshKey, setGroupRefreshKey] = useState(0);
+  const [forcedIncomingCall, setForcedIncomingCall] = useState(null);
 
   const IDLE_TIMEOUT = 10 * 60 * 1000;
   const idleTimeoutRef = useRef(null);
 
   // ── Khởi tạo: lấy token + connect socket ──────────────────────────────────
   useEffect(() => {
-    const savedUser = localStorage.getItem("user");
+    const savedUser =
+      localStorage.getItem("user") || sessionStorage.getItem("user");
 
     if (savedUser) {
       try {
@@ -33,12 +35,15 @@ function App() {
       } catch (error) {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
+        sessionStorage.removeItem("token");
+        sessionStorage.removeItem("user");
       }
     }
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token =
+      localStorage.getItem("token") || sessionStorage.getItem("token");
 
     if (currentUser && token) {
       socketService.connect(token);
@@ -75,6 +80,33 @@ function App() {
     };
   }, [currentUser]);
 
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const handleGlobalIncomingCall = ({ from, callType, callId, caller }) => {
+      const incomingUser = caller || {
+        _id: from,
+        name: "Người dùng",
+      };
+
+      setActiveTab("chat");
+      setSelectedGroup(null);
+      setSelectedUser(incomingUser);
+
+      setForcedIncomingCall({
+        from,
+        callType,
+        callId,
+        caller: incomingUser,
+      });
+    };
+
+    socketService.onIncomingCall(handleGlobalIncomingCall);
+
+    return () => {
+      socketService.off("call:incoming", handleGlobalIncomingCall);
+    };
+  }, [currentUser]);
   // ── Lắng nghe resize ────────────────────────────────────────────────────────
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -167,8 +199,16 @@ function App() {
   const handleAuthSuccess = async (type, payload) => {
     if (type === "login") {
       const data = await authAPI.login(payload.email, payload.password);
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      sessionStorage.removeItem("token");
+      sessionStorage.removeItem("user");
+
+      const storage = payload.remember ? localStorage : sessionStorage;
+      storage.setItem("token", data.token);
+      storage.setItem("user", JSON.stringify(data.user));
+
       setCurrentUser(data.user);
       return;
     }
@@ -183,6 +223,9 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("user");
+
     socketService.disconnect();
     setCurrentUser(null);
     setSelectedUser(null);
@@ -193,6 +236,9 @@ function App() {
   const handleIdleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("user");
+
     socketService.disconnect();
     setCurrentUser(null);
     setSelectedUser(null);
@@ -408,6 +454,8 @@ function App() {
             onGroupDissolved={handleGroupDissolved}
             isMobile={isMobile}
             isTablet={isTablet}
+            forcedIncomingCall={forcedIncomingCall}
+            onConsumeForcedIncomingCall={() => setForcedIncomingCall(null)}
             onBack={() => {
               setSelectedUser(null);
               setSelectedGroup(null);

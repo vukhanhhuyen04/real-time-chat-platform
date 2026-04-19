@@ -1,17 +1,13 @@
 import React from "react";
 import UserAvatar from "./UserAvatar";
+import CallMessageCard from "./CallMessageCard";
+import FileMessageCard from "./FileMessageCard";
 import {
   DateSeparator,
   TypingIndicator,
   ReadStatus,
   GroupAvatar,
 } from "./ChatWindowParts";
-
-const getFileHref = (msg) => {
-  if (!msg.fileUrl) return "#";
-  if (msg.fileUrl.startsWith("http")) return msg.fileUrl;
-  return msg.fileUrl;
-};
 
 const TypingRow = ({ user, UI }) => (
   <div className="flex mb-3 justify-start">
@@ -36,6 +32,37 @@ const TypingRow = ({ user, UI }) => (
     </div>
   </div>
 );
+
+const resolveSeenUserName = (user, { groupData, selectedGroup, messages }) => {
+  if (typeof user === "object") {
+    return user.name || user.email || "";
+  }
+
+  const rawId = user;
+
+  const fromMembers = (groupData?.members || selectedGroup?.members || []).find((member) => {
+    const memberId = typeof member === "object" ? member._id || member.id : member;
+    return memberId === rawId;
+  });
+
+  if (fromMembers && typeof fromMembers === "object") {
+    return fromMembers.name || fromMembers.email || "";
+  }
+
+  const fromSenders = messages
+    .map((msg) => (typeof msg.sender === "object" ? msg.sender : null))
+    .filter(Boolean)
+    .find((sender) => {
+      const senderId = sender._id || sender.id;
+      return senderId === rawId;
+    });
+
+  if (fromSenders) {
+    return fromSenders.name || fromSenders.email || "";
+  }
+
+  return "";
+};
 
 export default function ChatMessages({
   loading,
@@ -178,115 +205,14 @@ export default function ChatMessages({
                         wordBreak: "break-word",
                       }}
                     >
-                      {msg.messageType === "file" ? (
-                        (msg.fileType || "").startsWith("image/") ? (
-                          <a
-                            href={getFileHref(msg)}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{
-                              display: "block",
-                              textDecoration: "none",
-                              color: "inherit",
-                            }}
-                          >
-                            <div
-                              style={{
-                                width: 240,
-                                maxWidth: "100%",
-                              }}
-                            >
-                              <img
-                                src={getFileHref(msg)}
-                                alt={msg.fileName || msg.content}
-                                style={{
-                                  width: "100%",
-                                  borderRadius: 14,
-                                  display: "block",
-                                  border: isSent
-                                    ? "1px solid rgba(255,255,255,0.22)"
-                                    : "1px solid #dbeafe",
-                                  marginBottom: 8,
-                                  objectFit: "cover",
-                                }}
-                              />
-                              <div
-                                style={{
-                                  fontSize: 12,
-                                  color: isSent ? "#eefbf2" : UI.textMuted,
-                                  whiteSpace: "nowrap",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                }}
-                              >
-                                {msg.fileName || msg.content}
-                              </div>
-                            </div>
-                          </a>
-                        ) : (
-                          <a
-                            href={getFileHref(msg)}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 12,
-                              minWidth: 220,
-                              maxWidth: 320,
-                              padding: "10px 12px",
-                              borderRadius: 14,
-                              textDecoration: "none",
-                              background: isSent ? "rgba(255,255,255,0.14)" : "#f8fafc",
-                              border: isSent
-                                ? "1px solid rgba(255,255,255,0.18)"
-                                : "1px solid #dbeafe",
-                              color: isSent ? "#fff" : UI.title,
-                            }}
-                          >
-                            <div
-                              style={{
-                                width: 42,
-                                height: 42,
-                                borderRadius: 12,
-                                background: isSent ? "rgba(255,255,255,0.16)" : "#eff6ff",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                flexShrink: 0,
-                                fontSize: 18,
-                              }}
-                            >
-                              📎
-                            </div>
-
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div
-                                style={{
-                                  fontSize: 14,
-                                  fontWeight: 700,
-                                  lineHeight: 1.35,
-                                  whiteSpace: "nowrap",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  color: isSent ? "#fff" : UI.title,
-                                }}
-                              >
-                                {msg.fileName || msg.content}
-                              </div>
-
-                              <div
-                                style={{
-                                  fontSize: 12,
-                                  marginTop: 2,
-                                  color: isSent ? "#eefbf2" : UI.textMuted,
-                                }}
-                              >
-                                Tệp đính kèm
-                              </div>
-                            </div>
-                          </a>
-                        )
+                      {msg.messageType === "call" ? (
+                        <CallMessageCard
+                          msg={msg}
+                          isSent={isSent}
+                          formatTime={formatTime}
+                        />
+                      ) : msg.messageType === "file" ? (
+                        <FileMessageCard msg={msg} isSent={isSent} UI={UI} />
                       ) : (
                         msg.content
                       )}
@@ -312,22 +238,30 @@ export default function ChatMessages({
                         const myId = currentUser?._id || currentUser?.id;
 
                         const seenByOthers = (msg.seenBy || []).filter((user) => {
-                          const userId = typeof user === "object" ? user._id : user;
+                          const userId = typeof user === "object" ? user._id || user.id : user;
                           return userId !== myId;
                         });
 
                         if (isGroupChat) {
                           return (
                             <span style={{ fontSize: 11, color: UI.textMuted }}>
-                              {seenByOthers.length > 0
-                                ? `Đã xem bởi: ${seenByOthers
-                                    .map((user) =>
-                                      typeof user === "object"
-                                        ? user.name || "Thành viên"
-                                        : "Thành viên"
-                                    )
-                                    .join(", ")}`
-                                : "Đã gửi"}
+                              {(() => {
+                                if (seenByOthers.length === 0) return "Đã gửi";
+
+                                const seenNames = seenByOthers
+                                  .map((user) =>
+                                    resolveSeenUserName(user, {
+                                      groupData,
+                                      selectedGroup,
+                                      messages,
+                                    })
+                                  )
+                                  .filter(Boolean);
+
+                                return seenNames.length > 0
+                                  ? `Đã xem bởi: ${seenNames.join(", ")}`
+                                  : "Đã xem";
+                              })()}
                             </span>
                           );
                         }
@@ -355,7 +289,7 @@ export default function ChatMessages({
 
           {isGroupChat && groupTypingUser && (
             <TypingRow
-              user={{ name: groupTypingUser.name }}
+              user={groupTypingUser}
               UI={UI}
             />
           )}

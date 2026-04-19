@@ -238,6 +238,23 @@ const ConversationList = ({
     return name.trim().charAt(0).toUpperCase() || "G";
   };
 
+  const getLastMessagePreview = (message) => {
+    if (!message) return "Bắt đầu trò chuyện";
+
+    if (message.messageType === "call") {
+      return message.content || "Cuộc gọi";
+    }
+
+    if (message.messageType === "file") {
+      const isImage = (message.fileType || "").startsWith("image/");
+      const fileLabel = message.fileName || message.content || "Tệp đính kèm";
+
+      return isImage ? `${fileLabel}` : `${fileLabel}`;
+    }
+
+    return message.content || "Bắt đầu trò chuyện";
+  };
+
   const toggleMemberSelection = (userId) => {
     setSelectedMemberIds((prev) =>
       prev.includes(userId)
@@ -546,8 +563,9 @@ const ConversationList = ({
 
                         <div className="flex items-center justify-between mt-1 gap-2">
                           <p className="text-xs text-slate-400 truncate">
-                            {group.lastMessage?.content ||
-                              "Bắt đầu trò chuyện nhóm"}
+                            {group.lastMessage
+                              ? getLastMessagePreview(group.lastMessage)
+                              : "Bắt đầu trò chuyện nhóm"}
                           </p>
 
                           {group.unreadCount > 0 && (
@@ -625,7 +643,7 @@ const ConversationList = ({
 
                         <div className="flex items-center justify-between mt-1 gap-2">
                           <p className="text-xs text-slate-400 truncate">
-                            {conv.lastMessage?.content || "Bắt đầu trò chuyện"}
+                            {getLastMessagePreview(conv.lastMessage)}
                           </p>
 
                           {conv.unreadCount > 0 && (

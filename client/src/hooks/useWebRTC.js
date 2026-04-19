@@ -30,11 +30,13 @@ export function useWebRTC({ callState, onCallEnded }) {
     iceCandidateBuffer.current = [];
 
     pc.ontrack = (e) => {
+      console.log("🎧 remote track received", e.streams);
       setRemoteStream(e.streams[0]);
     };
 
     pc.onicecandidate = (e) => {
       if (e.candidate) {
+        console.log("🧊 sending ICE candidate", { targetUserId, candidate: e.candidate });
         socketService.sendIceCandidate(targetUserId, e.candidate);
       }
     };
@@ -44,12 +46,25 @@ export function useWebRTC({ callState, onCallEnded }) {
   }, []);
 
   const getStream = useCallback(async (callType) => {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: callType === "video",
-    });
-    setLocalStream(stream);
-    return stream;
+    try {
+      console.log("🎤 getStream start", { callType });
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: callType === "video",
+      });
+
+      console.log("✅ getStream success", {
+        audioTracks: stream.getAudioTracks().length,
+        videoTracks: stream.getVideoTracks().length,
+      });
+
+      setLocalStream(stream);
+      return stream;
+    } catch (error) {
+      console.error("❌ getStream error:", error);
+      throw error;
+    }
   }, []);
 
   // Helper: setRemoteDescription + flush ICE buffer
@@ -70,31 +85,48 @@ export function useWebRTC({ callState, onCallEnded }) {
   }, []);
 
   const startOutgoingCall = useCallback(async (targetUserId, callType) => {
-    console.log("🟠 startOutgoingCall called", targetUserId);
-    const stream = await getStream(callType);
-    const pc = createPC(targetUserId);
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    try {
+      console.log("🟠 startOutgoingCall", { targetUserId, callType });
 
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    socketService.sendOffer(targetUserId, offer);
+      const stream = await getStream(callType);
+      const pc = createPC(targetUserId);
+
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      console.log("📤 sending webrtc:offer", { targetUserId, offer });
+      socketService.sendOffer(targetUserId, offer);
+    } catch (error) {
+      console.error("❌ startOutgoingCall error:", error);
+    }
   }, [createPC, getStream]);
 
   const startIncomingCall = useCallback(async (fromUserId, offer, callType) => {
-    const stream = await getStream(callType);
-    const pc = createPC(fromUserId);
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    try {
+      console.log("🟢 startIncomingCall", { fromUserId, callType, offer });
 
-    // FIX BUG 3: setRemoteDescription trước, rồi mới flush ICE
-    await setRemoteDescAndFlush(offer);
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    socketService.sendAnswer(fromUserId, answer);
+      const stream = await getStream(callType);
+      const pc = createPC(fromUserId);
+
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+      await setRemoteDescAndFlush(offer);
+
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+
+      console.log("📤 sending webrtc:answer", { fromUserId, answer });
+      socketService.sendAnswer(fromUserId, answer);
+    } catch (error) {
+      console.error("❌ startIncomingCall error:", error);
+    }
   }, [createPC, getStream, setRemoteDescAndFlush]);
 
   const handleAnswer = useCallback(async (answer) => {
+    console.log("✅ handleAnswer", answer);
     if (!pcRef.current) return;
-    // FIX BUG 3: flush ICE buffer sau khi set answer
     await setRemoteDescAndFlush(answer);
   }, [setRemoteDescAndFlush]);
 
@@ -113,16 +145,50 @@ export function useWebRTC({ callState, onCallEnded }) {
   }, []);
 
   const cleanup = useCallback(() => {
-    localStream?.getTracks().forEach((t) => t.stop());
-    pcRef.current?.close();
-    pcRef.current = null;
-    remoteDescSet.current = false;
-    iceCandidateBuffer.current = [];
-    setLocalStream(null);
-    setRemoteStream(null);
-    setIsMicOn(true);
-    setIsCameraOn(true);
-  }, [localStream]);
+    try {
+      if (pcRef.current) {
+        pcRef.current.getSenders().forEach((sender) => {
+          if (sender.track) {
+            sender.track.stop();
+          }
+        });
+
+        pcRef.current.getReceivers().forEach((receiver) => {
+          if (receiver.track) {
+            receiver.track.stop();
+          }
+        });
+
+        pcRef.current.ontrack = null;
+        pcRef.current.onicecandidate = null;
+        pcRef.current.close();
+        pcRef.current = null;
+      }
+
+      if (localStream) {
+        localStream.getTracks().forEach((track) => {
+          track.stop();
+        });
+      }
+
+      if (remoteStream) {
+        remoteStream.getTracks().forEach((track) => {
+          track.stop();
+        });
+      }
+
+      remoteUserRef.current = null;
+      remoteDescSet.current = false;
+      iceCandidateBuffer.current = [];
+
+      setLocalStream(null);
+      setRemoteStream(null);
+      setIsMicOn(true);
+      setIsCameraOn(true);
+    } catch (error) {
+      console.error("cleanup error:", error);
+    }
+  }, [localStream, remoteStream]);
 
   const toggleMic = useCallback(() => {
     if (!localStream) return;
