@@ -1,5 +1,7 @@
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { createClient } from "redis";
 import Message from "./models/Message.js";
 import Group from "./models/Group.js";
 import GroupMessage from "./models/GroupMessage.js";
@@ -35,7 +37,17 @@ const buildCallContent = ({ callType, result, durationSeconds = 0 }) => {
   }
 };
 
-function setupSocket(server) {
+const getClusterOnlineUserIds = async (io) => {
+  const sockets = await io.fetchSockets();
+  return [...new Set(sockets.map((s) => s.userId).filter(Boolean))];
+};
+
+const isUserOnline = async (io, userId) => {
+  const sockets = await io.in(`user:${userId}`).fetchSockets();
+  return sockets.length > 0;
+};
+
+async function setupSocket(server) {
   const io = new Server(server, {
     cors: {
       origin: true,
@@ -44,6 +56,21 @@ function setupSocket(server) {
     },
   });
 
+  const pubClient = createClient({
+    url: process.env.REDIS_URL || "redis://redis:6379",
+  });
+
+  const subClient = pubClient.duplicate();
+
+  await pubClient.connect();
+  await subClient.connect();
+
+  io.adapter(createAdapter(pubClient, subClient));
+
+  console.log("Redis adapter connected", {
+    instance: process.env.INSTANCE_NAME || "backend",
+    redisUrl: process.env.REDIS_URL || "redis://redis:6379",
+  });
   io.use((socket, next) => {
     try {
       const token = socket.handshake.auth.token;
@@ -66,7 +93,7 @@ function setupSocket(server) {
     }
   });
 
-  io.on("connection", (socket) => {
+  io.on("connection", async (socket) => {
     console.log("User connected:", socket.userId);
 
     onlineUsers.set(socket.userId, socket.id);
@@ -82,13 +109,21 @@ function setupSocket(server) {
     console.log(`User ${socket.userId} joined room user:${socket.userId}`); 
 
 
+    const clusterOnlineIds = await getClusterOnlineUserIds(io);
+
     socket.emit("users:online:list", {
-      userIds: Array.from(onlineUsers.keys()),
+      userIds: clusterOnlineIds,
     });
 
     io.emit("user:online", { userId: socket.userId });
 
     socket.on("message:send", async (data) => {
+      console.log("SERVER message:send RECEIVED", {
+        from: socket.userId,
+        to: data?.receiverId,
+        content: data?.content,
+        instance: process.env.INSTANCE_NAME,
+      });
       try {
         const { receiverId, content } = data;
 
@@ -108,17 +143,23 @@ function setupSocket(server) {
         await message.populate("sender", "name email");
         await message.populate("receiver", "name email");
 
-        const receiverSocketId = onlineUsers.get(receiverId);
+        const receiverOnline = await isUserOnline(io, receiverId);
 
-        if (receiverSocketId) {
+        if (receiverOnline) {
           message.status = "delivered";
           await message.save();
 
-          io.to(receiverSocketId).emit("message:receive", {
+          io.to(`user:${receiverId}`).emit("message:receive", {
             message,
           });
         }
 
+        console.log("SERVER message:send EMITTED", {
+          from: socket.userId,
+          to: receiverId,
+          messageId: message._id,
+          instance: process.env.INSTANCE_NAME,
+        });
         socket.emit("message:sent", {
           message,
         });
@@ -130,48 +171,33 @@ function setupSocket(server) {
     });
 
     socket.on("typing:start", ({ receiverId }) => {
-      const receiverSocketId = onlineUsers.get(receiverId);
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit("typing:show", {
-          userId: socket.userId,
-        });
-      }
+      io.to(`user:${receiverId}`).emit("typing:show", {
+        userId: socket.userId,
+      });
     });
 
     socket.on("typing:stop", ({ receiverId }) => {
-      const receiverSocketId = onlineUsers.get(receiverId);
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit("typing:hide", {
-          userId: socket.userId,
-        });
-      }
+      io.to(`user:${receiverId}`).emit("typing:hide", {
+        userId: socket.userId,
+      });
     });
 
     socket.on("friend:request", ({ receiverId }) => {
-      const receiverSocketId = onlineUsers.get(receiverId);
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit("friend:request", {
-          senderId: socket.userId,
-        });
-      }
+      io.to(`user:${receiverId}`).emit("friend:request", {
+        senderId: socket.userId,
+      });
     });
 
     socket.on("friend:rejected", ({ senderId }) => {
-      const senderSocketId = onlineUsers.get(senderId);
-      if (senderSocketId) {
-        io.to(senderSocketId).emit("friend:rejected", {
-          rejectedBy: socket.userId,
-        });
-      }
+      io.to(`user:${senderId}`).emit("friend:rejected", {
+        rejectedBy: socket.userId,
+      });
     });
 
     socket.on("friend:accepted", ({ senderId }) => {
-      const senderSocketId = onlineUsers.get(senderId);
-      if (senderSocketId) {
-        io.to(senderSocketId).emit("friend:accepted", {
-          acceptedBy: socket.userId,
-        });
-      }
+      io.to(`user:${senderId}`).emit("friend:accepted", {
+        acceptedBy: socket.userId,
+      });
     });
 
     socket.on("message:read", async ({ messageIds, senderId }) => {
@@ -184,20 +210,16 @@ function setupSocket(server) {
           { $set: { status: "read" } }
         );
 
-        const senderSocketId = onlineUsers.get(senderId);
-
-        if (senderSocketId) {
-          io.to(senderSocketId).emit("message:read:confirmed", {
-            messageIds,
-            readBy: socket.userId,
-          });
-        }
+        io.to(`user:${senderId}`).emit("message:read:confirmed", {
+          messageIds,
+          readBy: socket.userId,
+        });
       } catch (error) {
         console.error("Read error:", error.message);
       }
     });
 
-    socket.on("call:invite", ({ to, callType }) => {
+    socket.on("call:invite", async ({ to, callType }) => {
       const from = socket.userId;
 
       console.log("📤 SERVER call:invite RECEIVED", {
@@ -213,7 +235,7 @@ function setupSocket(server) {
         return;
       }
 
-      const isOnline = onlineUsers.has(to);
+      const isOnline = await isUserOnline(io, to);
 
       if (!isOnline) {
         console.log("❌ CALLEE OFFLINE", { to });
@@ -337,7 +359,7 @@ function setupSocket(server) {
             startedAt: startedAt ? new Date(startedAt) : null,
             endedAt: endedAt ? new Date(endedAt) : new Date(),
           },
-          status: onlineUsers.has(calleeId) ? "delivered" : "sent",
+          status: (await isUserOnline(io, calleeId)) ? "delivered" : "sent",
         });
 
         await message.populate("sender", "name email");
@@ -392,12 +414,10 @@ function setupSocket(server) {
 
     // Thông báo khi có thành viên rời/bị xoá/nhóm giải tán
     socket.on("group:member:removed", async ({ groupId, removedUserId }) => {
-      // Notify người bị xoá
-      const removedSocketId = onlineUsers.get(removedUserId);
-      if (removedSocketId) {
-        io.to(removedSocketId).emit("group:removed", { groupId });
+      if (removedUserId) {
+        io.to(`user:${removedUserId}`).emit("group:removed", { groupId });
       }
-      // Notify cả nhóm để cập nhật UI
+
       io.to(`group:${groupId}`).emit("group:updated", { groupId });
     });
 

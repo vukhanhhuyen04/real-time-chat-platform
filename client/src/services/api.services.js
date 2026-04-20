@@ -40,12 +40,26 @@ api.interceptors.response.use(
 
 export const messageAPI = {
   getChatHistory: async (userId) => {
-    const response = await api.get(`/messages/${userId}`);
+    const response = await api.get(`/messages/${userId}`, {
+      params: { _ts: Date.now() },
+      headers: {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        Pragma: "no-cache",
+        Expires: "0",
+      },
+    });
     return response.data;
   },
 
   getConversations: async () => {
-    const response = await api.get("/messages/conversations");
+    const response = await api.get("/messages/conversations", {
+      params: { _ts: Date.now() },
+      headers: {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        Pragma: "no-cache",
+        Expires: "0",
+      },
+    });
     return response.data;
   },
 

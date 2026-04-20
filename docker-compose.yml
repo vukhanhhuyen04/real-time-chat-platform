@@ -10,17 +10,52 @@ services:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: example123
 
-  backend:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+
+  backend-1:
     build:
       context: ./server
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file:
       - ./server/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+      INSTANCE_NAME: backend-1
     depends_on:
       - mongodb
+      - redis
     expose:
       - "3000"
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./server/uploads:/app/uploads
+
+  backend-2:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+      INSTANCE_NAME: backend-2
+    depends_on:
+      - mongodb
+      - redis
+    expose:
+      - "3000"
+    ports:
+      - "3002:3000"
+    volumes:
+      - ./server/uploads:/app/uploads
 
   frontend:
     build:
@@ -29,8 +64,6 @@ services:
     restart: unless-stopped
     expose:
       - "80"
-    depends_on:
-      - backend
 
   nginx:
     image: nginx:alpine
@@ -41,7 +74,9 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - frontend
-      - backend
+      - backend-1
+      - backend-2
 
 volumes:
   mongo-data:
+  redis-data:

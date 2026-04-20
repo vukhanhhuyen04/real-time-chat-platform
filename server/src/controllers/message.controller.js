@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Message from "../models/Message.js";
 import User from "../models/User.js";
+import redisClient from "../config/redis.js";
 
 // Lấy lịch sử chat giữa user hiện tại và 1 user khác
 export async function getChatHistory(req, res) {
@@ -14,14 +15,14 @@ export async function getChatHistory(req, res) {
         { sender: userId, receiver: currentUserId },
       ],
     })
-      .sort({ createdAt: 1 })
+      .sort({ createdAt: -1 })
+      .limit(100)
       .populate("sender", "name email")
-      .populate("receiver", "name email")
-      .limit(100);
+      .populate("receiver", "name email");
 
     return res.json({
       success: true,
-      messages,
+      messages: messages.reverse(),
     });
   } catch (error) {
     return res.status(500).json({
@@ -37,6 +38,8 @@ export async function sendMessage(req, res) {
   try {
     const { receiverId, content } = req.body;
     const senderId = req.user.id;
+    const io = req.app.get("io");
+
     console.log("receiverId:", receiverId);
     console.log("req.file:", req.file);
 
@@ -91,6 +94,19 @@ export async function sendMessage(req, res) {
     await message.populate("sender", "name email");
     await message.populate("receiver", "name email");
 
+    await redisClient.del(`user:${senderId}:conversations`);
+    await redisClient.del(`user:${receiverId}:conversations`);
+
+    if (io) {
+      io.to(`user:${receiverId}`).emit("message:receive", {
+        message,
+      });
+
+      io.to(`user:${senderId}`).emit("message:sent", {
+        message,
+      });
+    }
+
     return res.status(201).json({
       success: true,
       message,
@@ -137,12 +153,36 @@ export async function markAsRead(req, res) {
 // Lấy danh sách hội thoại
 export async function getConversations(req, res) {
   try {
-    const currentUserId = new mongoose.Types.ObjectId(req.user.id);
+    const currentUserId = req.user.id;
+    const cacheKey = `user:${currentUserId}:conversations`;
+
+    const cached = await redisClient.get(cacheKey);
+
+    if (cached) {
+      console.log("GET CONVERSATIONS FROM REDIS", {
+        userId: currentUserId,
+        cacheKey,
+      });
+      return res.json({
+        success: true,
+        conversations: JSON.parse(cached),
+      });
+    }
+
+    console.log("GET CONVERSATIONS FROM MONGODB", {
+      userId: currentUserId,
+      cacheKey,
+    });
+
+    const currentUserObjectId = new mongoose.Types.ObjectId(currentUserId);
 
     const conversations = await Message.aggregate([
       {
         $match: {
-          $or: [{ sender: currentUserId }, { receiver: currentUserId }],
+          $or: [
+            { sender: currentUserObjectId },
+            { receiver: currentUserObjectId },
+          ],
         },
       },
       { $sort: { createdAt: -1 } },
@@ -150,7 +190,7 @@ export async function getConversations(req, res) {
         $group: {
           _id: {
             $cond: [
-              { $eq: ["$sender", currentUserId] },
+              { $eq: ["$sender", currentUserObjectId] },
               "$receiver",
               "$sender",
             ],
@@ -161,7 +201,7 @@ export async function getConversations(req, res) {
               $cond: [
                 {
                   $and: [
-                    { $eq: ["$receiver", currentUserId] },
+                    { $eq: ["$receiver", currentUserObjectId] },
                     { $ne: ["$status", "read"] },
                   ],
                 },
@@ -196,6 +236,8 @@ export async function getConversations(req, res) {
       { $sort: { "lastMessage.createdAt": -1 } },
     ]);
 
+    await redisClient.setEx(cacheKey, 30, JSON.stringify(conversations));
+
     return res.json({
       success: true,
       conversations,
@@ -214,6 +256,7 @@ export async function sendFileMessage(req, res) {
   try {
     const { receiverId } = req.body;
     const senderId = req.user.id;
+    const io = req.app.get("io");
 
     if (!receiverId) {
       return res.status(400).json({
@@ -276,6 +319,19 @@ export async function sendFileMessage(req, res) {
 
     await message.populate("sender", "name email");
     await message.populate("receiver", "name email");
+
+    await redisClient.del(`user:${senderId}:conversations`);
+    await redisClient.del(`user:${receiverId}:conversations`);
+
+    if (io) {
+      io.to(`user:${receiverId}`).emit("message:receive", {
+        message,
+      });
+
+      io.to(`user:${senderId}`).emit("message:sent", {
+        message,
+      });
+    }
 
     return res.status(201).json({
       success: true,

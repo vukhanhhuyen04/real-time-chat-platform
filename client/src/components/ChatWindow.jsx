@@ -110,6 +110,7 @@ const ChatWindow = ({
   const ringTimeoutRef = useRef(null);
   const connectedAtRef = useRef(null);
   const loggedCallIdsRef = useRef(new Set());
+  const historyRequestRef = useRef(0);
 
   const isGroupChat = !!selectedGroup;
   const activeChat = selectedGroup || selectedUser;
@@ -180,19 +181,30 @@ const ChatWindow = ({
   };
 
   const loadChatHistory = async () => {
+    const requestId = ++historyRequestRef.current;
+
     try {
       setLoading(true);
       setIsTyping(false);
 
       if (isGroupChat) {
-        const response = await groupService.getGroupMessages(selectedGroup._id);
+        const groupId = selectedGroup?._id;
+        if (!groupId) {
+          setMessages([]);
+          return;
+        }
+
+        const response = await groupService.getGroupMessages(groupId);
+
+        if (historyRequestRef.current !== requestId) return;
+
         const groupMessages = (response.data?.messages || []).map((msg) => ({
           ...msg,
           status: msg.status || "sent",
         }));
 
         setMessages(groupMessages);
-        socketService.joinGroup(selectedGroup._id);
+        socketService.joinGroup(groupId);
 
         const myId = getUserId(currentUser);
 
@@ -210,14 +222,28 @@ const ChatWindow = ({
           .map((msg) => msg._id);
 
         if (unreadIds.length > 0) {
-          socketService.markGroupMessagesAsRead(selectedGroup._id, unreadIds);
+          socketService.markGroupMessagesAsRead(groupId, unreadIds);
         }
 
         return;
       }
 
-      const response = await messageAPI.getChatHistory(selectedUser._id);
+      const userId = selectedUser?._id;
+      if (!userId) {
+        setMessages([]);
+        return;
+      }
+
+      const response = await messageAPI.getChatHistory(userId);
+
+      if (historyRequestRef.current !== requestId) return;
+
       const chatMessages = response.messages || [];
+      console.log("LOAD CHAT HISTORY", {
+        selectedUserId: selectedUser?._id,
+        count: chatMessages.length,
+        ids: chatMessages.map((m) => m._id),
+      });
       setMessages(chatMessages);
 
       const unreadMessages = chatMessages
@@ -225,21 +251,21 @@ const ChatWindow = ({
           const receiverId =
             typeof msg.receiver === "object" ? msg.receiver._id : msg.receiver;
 
-          return (
-            receiverId === getUserId(currentUser) &&
-            msg.status !== "read"
-          );
+          return receiverId === getUserId(currentUser) && msg.status !== "read";
         })
         .map((msg) => msg._id);
 
       if (unreadMessages.length > 0) {
-        socketService.markAsRead(unreadMessages, selectedUser._id);
+        socketService.markAsRead(unreadMessages, userId);
       }
     } catch (error) {
+      if (historyRequestRef.current !== requestId) return;
       console.error("Error loading chat history:", error);
       setMessages([]);
     } finally {
-      setLoading(false);
+      if (historyRequestRef.current === requestId) {
+        setLoading(false);
+      }
     }
   };
 
@@ -801,7 +827,7 @@ const ChatWindow = ({
       socketService.offGroupMessageReadConfirmed();
       socketService.off("group:updated");
     };
-  }, [selectedUser, selectedGroup, isGroupChat, groupData, contacts, messages, currentUser]);
+  }, [selectedUser, selectedGroup, isGroupChat, groupData, contacts, currentUser]);
 
 
   //Tính năng call
