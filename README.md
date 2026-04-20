@@ -1,5 +1,9 @@
 # Cocktails Chat App
 
+## Demo
+
+- Video demo: [Xem tại đây](https://youtu.be/oNbrMK4QrM8)
+
 ## Đồ án cuối kỳ môn Full-stack
 
 **Cocktails Chat App** là một nền tảng giao tiếp trực tuyến được xây dựng theo định hướng tương tự **Zalo Web, Discord hoặc Slack**. Hệ thống hỗ trợ nhắn tin văn bản, gửi file, tạo nhóm chat và thực hiện cuộc gọi **Audio/Video theo thời gian thực**.
