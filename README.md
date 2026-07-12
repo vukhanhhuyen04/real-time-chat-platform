@@ -1,34 +1,85 @@
-# Cocktails Chat App
+# Nền tảng Nhắn tin và Gọi điện thời gian thực
 
 ## Demo
 
 - Video demo: [Xem tại đây](https://youtu.be/oNbrMK4QrM8)
 
-## Đồ án cuối kỳ môn Full-stack
+## Dự án Full-stack được thực hiện trong quá trình học tập với mục tiêu xây dựng một hệ thống có khả năng hoạt động ổn định khi có nhiều người dùng truy cập đồng thời.
 
 **Cocktails Chat App** là một nền tảng giao tiếp trực tuyến được xây dựng theo định hướng tương tự **Zalo Web, Discord hoặc Slack**. Hệ thống hỗ trợ nhắn tin văn bản, gửi file, tạo nhóm chat và thực hiện cuộc gọi **Audio/Video theo thời gian thực**.
 
-Điểm nhấn của đề tài không chỉ nằm ở các chức năng chat cơ bản mà còn tập trung vào khả năng **mở rộng hệ thống (Scalability)** và **tối ưu hiệu năng** khi số lượng người dùng tăng cao.
+---
+
+# 1. Chức năng chính
+
+## Xác thực người dùng
+
+- Đăng ký tài khoản
+- Đăng nhập bằng Email và Mật khẩu
+- Xác thực Email bằng mã OTP
+- Quên mật khẩu qua Email OTP
+- Mã hóa mật khẩu bằng bcrypt
+- Xác thực người dùng bằng JWT
 
 ---
 
-## 1. Tổng quan đề tài
+## Quản lý bạn bè
 
-Đề tài hướng tới việc xây dựng một hệ thống giao tiếp trực tuyến hiện đại với các chức năng từ cơ bản đến nâng cao, bao gồm:
-
-- Nhắn tin 1-1 theo thời gian thực
-- Quản lý danh bạ và lời mời kết bạn
-- Tạo và quản lý nhóm chat
-- Gửi file / hình ảnh trong hội thoại
-- Gọi điện Audio/Video 1-1 bằng WebRTC
-- Hỗ trợ mở rộng hệ thống bằng nhiều backend instance
-- Tối ưu hiệu năng bằng Redis Pub/Sub và Redis Cache
-
-Mục tiêu không chỉ là xây dựng một ứng dụng chat hoạt động được, mà còn hướng tới mô hình có thể mở rộng khi số lượng người dùng tăng lên.
+- Tìm kiếm người dùng theo Email
+- Gửi lời mời kết bạn
+- Chấp nhận hoặc từ chối lời mời
+- Quản lý danh sách bạn bè
 
 ---
 
-## 2. Công nghệ sử dụng
+## Nhắn tin thời gian thực
+
+- Chat 1-1
+- Tin nhắn cập nhật ngay lập tức bằng Socket.IO
+- Lưu lịch sử trò chuyện
+- Hiển thị trạng thái đã xem
+- Hiển thị trạng thái đang nhập
+- Hiển thị Online / Offline
+
+---
+
+## Gửi hình ảnh và tệp tin
+
+- Gửi hình ảnh
+- Gửi tệp đính kèm
+- Xem trước hình ảnh trước khi gửi
+
+---
+
+## Trò chuyện nhóm
+
+- Tạo nhóm
+- Thêm thành viên
+- Xóa thành viên
+- Rời nhóm
+- Giải tán nhóm
+
+---
+
+## Gọi thoại & Gọi video
+
+- Gọi video 1-1 bằng WebRTC
+- Gọi thoại
+- Bật/Tắt Camera
+- Bật/Tắt Micro
+- Hiển thị cuộc gọi đến
+
+---
+
+## Khả năng mở rộng
+
+- Redis Pub/Sub đồng bộ Socket.IO
+- Socket.IO Redis Adapter
+- Nginx Reverse Proxy
+- Nhiều Backend chạy song song
+- Triển khai bằng Docker Compose
+
+# 2. Công nghệ sử dụng
 
 ### Frontend
 - ReactJS
@@ -76,65 +127,37 @@ Kiến trúc này cho phép hệ thống:
 
 ---
 
-## 4. Chức năng theo cấp độ
+# 4. Cấu trúc dự án
 
-### Cấp độ 1: Nền tảng Chat cơ bản (MVP)
-- Đăng ký, đăng nhập bằng JWT
-- Tìm kiếm người dùng theo tên hoặc email
-- Gửi lời mời kết bạn
-- Chấp nhận lời mời kết bạn
-- Chat 1-1 thời gian thực
-- Lưu và tải lại lịch sử chat
-- Hiển thị trạng thái tin nhắn:
-  - Đã gửi
-  - Đã xem
+```
+client/
+    Giao diện người dùng (React)
 
-### Cấp độ 2: Nhóm và đa phương tiện
-- Tạo nhóm chat
-- Thêm / xóa thành viên khỏi nhóm
-- Rời nhóm
-- Giải tán nhóm (chỉ trưởng nhóm)
-- Gửi file / hình ảnh
-- Preview file trước khi gửi
-- Hiển thị trạng thái Online / Offline
-- Hiển thị trạng thái đang soạn tin
+server/
+    API, Socket.IO, xử lý nghiệp vụ
 
-### Cấp độ 3: Gọi điện Audio/Video với WebRTC
-- Xây dựng signaling server bằng Socket.IO
-- Gọi điện video 1-1 theo mô hình Peer-to-Peer
-- Hỗ trợ:
-  - Bật / tắt mic
-  - Bật / tắt camera
-  - Kết thúc cuộc gọi
-- Hiển thị popup khi có cuộc gọi đến
+nginx/
+    Cấu hình Reverse Proxy
 
-### Cấp độ 4: Tối ưu hiệu năng và chịu tải
-#### Đã thực hiện
-- **Scaling WebSocket với Redis Adapter**
-  - Đồng bộ các sự kiện realtime giữa nhiều backend instance
-- **Load Balancing với Nginx**
-  - Dùng Nginx làm reverse proxy cho hệ thống
-- **Caching với Redis**
-  - Cache danh sách bạn bè
-  - Cache danh sách hội thoại
+docs/
+    Tài liệu và hình ảnh minh họa
 
-#### Chưa thực hiện
-- **Message Queue (Optional)**
-  - Chưa triển khai RabbitMQ / Kafka để xử lý tác vụ bất đồng bộ
+docker-compose.yml
+    Khởi chạy toàn bộ hệ thống
+```
 
 ---
 
-## 5. Tính năng nổi bật
+# 5. Điểm nổi bật của dự án
 
-- Chat 1-1 realtime không cần reload
-- Gửi file và hình ảnh trong hội thoại
-- Group chat
-- Online / Offline status
-- Typing indicator
-- Audio / Video Call 1-1
-- Redis Adapter cho Socket.IO
-- Redis Cache cho dữ liệu truy xuất nhiều
-- Triển khai hệ thống bằng Docker Compose
+- Xây dựng hệ thống nhắn tin thời gian thực bằng Socket.IO
+- Xác thực người dùng bằng JWT
+- Xác minh Email bằng OTP
+- Lưu trữ dữ liệu bằng MongoDB
+- Đồng bộ nhiều Backend bằng Redis Pub/Sub
+- Cân bằng tải bằng Nginx
+- Triển khai bằng Docker Compose
+- Hỗ trợ gọi video bằng WebRTC
 
 ---
 
@@ -163,7 +186,7 @@ Kiến trúc này cho phép hệ thống:
 
 ---
 
-## 7. Cấu trúc thư mục dự án
+# 7. Cấu trúc thư mục dự án
 
 ```bash
 full-stack-d-an/
@@ -194,7 +217,7 @@ full-stack-d-an/
 
 ---
 
-## 8. Yêu cầu môi trường
+# 8. Yêu cầu môi trường
 
 Trước khi chạy dự án, hãy đảm bảo máy bạn đã cài đặt:
 
@@ -208,16 +231,16 @@ Trước khi chạy dự án, hãy đảm bảo máy bạn đã cài đặt:
 
 ---
 
-## 9. Hướng dẫn cài đặt và chạy
+# 9. Hướng dẫn cài đặt và chạy
 
-### Bước 1: Clone repository
+## Bước 1: Clone repository
 
 ```bash
 git clone https://github.com/<your-username>/<your-repo-name>.git
 cd <your-repo-name>
 ```
 
-### Bước 2: Tạo file `.env` cho server
+## Bước 2: Tạo file `.env` cho server
 
 Tạo file `.env` trong thư mục `server/`:
 
@@ -250,7 +273,7 @@ REDIS_URL=redis://redis:6379
 
 > **Cách lấy Gmail App Password:** Vào [myaccount.google.com](https://myaccount.google.com) → Bảo mật → Xác minh 2 bước → App Passwords → tạo password cho ứng dụng "Mail".
 
-### Bước 3: Khởi động toàn bộ hệ thống
+## Bước 3: Khởi động toàn bộ hệ thống
 
 ```bash
 docker compose up --build
@@ -262,7 +285,7 @@ Lần đầu chạy sẽ mất vài phút để Docker pull image và build. Cá
 docker compose up
 ```
 
-### Bước 4: Truy cập ứng dụng
+## Bước 4: Truy cập ứng dụng
 
 Sau khi tất cả container đã khởi động, mở trình duyệt:
 
@@ -274,7 +297,7 @@ http://localhost
 
 ---
 
-## 10. Các lệnh Docker hữu ích
+# 10. Các lệnh Docker hữu ích
 
 ```bash
 # Khởi động toàn bộ hệ thống (chạy nền)
@@ -298,22 +321,21 @@ docker compose up --build
 
 ---
 
-## 11. Biến môi trường — Tổng hợp
+# 11. Phần công việc thực hiện
 
-> File `.env` chỉ cần tạo cho thư mục `server/`. Frontend không cần file `.env` riêng vì mọi request đều đi qua Nginx.
+Vì đây là nội dung được thực hiện bởi nhóm hai thành viên nên dưới đây là nội dung mà mình trực tiếp tham gia:
 
-| Biến | Bắt buộc | Giá trị mặc định (Docker) | Ghi chú |
-|---|---|---|---|
-| `PORT` | ✅ | `3000` | Cổng backend |
-| `MONGO_URI` | ✅ | `mongodb://root:example123@mongodb:27017/chat-app?authSource=admin` | Không đổi nếu dùng Docker |
-| `JWT_SECRET` | ✅ | `supersecret` | **Nên đổi** khi deploy thật |
-| `EMAIL_USER` | ⚠️ | — | Cần nếu có tính năng gửi email |
-| `EMAIL_PASS` | ⚠️ | — | Gmail App Password |
-| `REDIS_URL` | ✅ | `redis://redis:6379` | Không đổi nếu dùng Docker |
+- Phát triển chức năng xác thực người dùng (JWT, OTP Email).
+- Xây dựng API đăng ký, đăng nhập, quên mật khẩu.
+- Xây dựng chức năng quản lý bạn bè.
+- Phát triển chức năng nhắn tin thời gian thực bằng Socket.IO.
+- Tích hợp MongoDB bằng Mongoose.
+- Cấu hình Docker Compose để triển khai hệ thống.
+- Tham gia tích hợp giao diện và kiểm thử hệ thống.
 
 ---
 
-## 12. Lưu ý bảo mật
+# 12. Lưu ý bảo mật
 
 - **Không commit file `.env`** lên Git. File này đã được thêm vào `.gitignore`.
 - Chỉ commit file `.env.example` (không chứa giá trị thật) để người khác biết cần khai báo những biến gì.
@@ -325,6 +347,6 @@ openssl rand -base64 32
 
 ---
 
-## 13. Tác giả
+# 13. Giấy phép
 
-> Đây là đồ án cuối kỳ môn Full-stack — mọi vấn đề hoặc góp ý xin liên hệ qua GitHub Issues.
+Dự án được phát triển với mục đích học tập và nghiên cứu.
